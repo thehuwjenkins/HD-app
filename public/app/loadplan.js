@@ -69,7 +69,7 @@ function loadTopView(load, colourOf) {
   svg += `<text x="${pad}" y="${height - 1}" font-size="12" fill="#556070">Cab end</text><text x="${pad + L * s}" y="${height - 1}" font-size="12" fill="#556070" text-anchor="end">Rear doors</text>`;
   return `<svg class="load-svg top" viewBox="0 0 ${width} ${height + 4}" role="img" aria-label="Load seen from above">${svg}</svg>`;
 }
-// Loading order: cab end first, floor before stacked.
+// Loading order: cab end first, and within each section floor before stacked, so each layer goes in level.
 function loadOrder(load) {
   const seq = [...load.placed].sort((a, b) => a.x - b.x || a.z - b.z || a.y - b.y);
   const out = [];
@@ -101,7 +101,7 @@ function loadPlanner(jobKit, vehicleIds) {
   const loads = plan.loads
     .map((l) => {
       const order = loadOrder(l);
-      return `<div class="panel load-plan"><div class="line" style="border:0;padding-top:0"><h2 style="margin:0">${esc(l.vehicle.name)}</h2><span class="muted">${l.placed.length} item${l.placed.length === 1 ? "" : "s"} · ${l.volumePct}% of the space · ${kg(l.kg)}${l.payload ? " of " + kg(l.payload) + " payload" : ""}</span></div>
+      return `<div class="panel load-plan"><div class="line" style="border:0;padding-top:0"><h2 style="margin:0">${esc(l.vehicle.name)}</h2><span class="muted">${l.placed.length} item${l.placed.length === 1 ? "" : "s"} · ${l.volumePct}% of the space${l.placed.length ? ` · floor ${l.floorPct}% covered · load ${Math.round(l.topHeight)} cm high at most` : ""} · ${kg(l.kg)}${l.payload ? " of " + kg(l.payload) + " payload" : ""}</span></div>
       ${l.over ? `<p><span class="tag warning">Over the payload by ${kg(l.kg - l.payload)}</span></p>` : ""}
       ${l.placed.length ? loadDrawing(l, colourOf) + `<h3>From above</h3><p class="hint" style="margin-top:0">Numbers show how high the load reaches there, in cm.</p>` + loadTopView(l, colourOf) : '<p class="empty">Nothing loaded in this vehicle.</p>'}
       ${order.length ? `<h3>Loading order</h3><ol class="load-order">${order.map((o) => `<li><span class="swatch" style="background:${colourOf(o.name)}"></span>${o.n > 1 ? o.n + " × " : ""}${esc(o.name)}${o.onTop ? ' <span class="muted">(stacked on top)</span>' : ""}</li>`).join("")}</ol>` : ""}</div>`;
@@ -113,7 +113,7 @@ function loadPlanner(jobKit, vehicleIds) {
     plan.inside.length ? `<span class="note">Packed inside other cases (weight counted, no extra space): ${plan.inside.map((x) => x.qty + " × " + esc(x.name)).join(", ")}.</span>` : "",
   ].filter(Boolean);
   return `<h3 style="margin-top:0">Which vehicle fits?</h3>${fitsTable}
-    <p class="hint">${vehicleIds.length ? "Showing the vehicles ticked on this job, filled in order." : "No vehicles ticked on this job, so this shows the first one that fits everything."} A planning aid: wheel arches and odd shapes aren't modelled, so allow some spare room. Dashed tops mean don't stack on.</p>
+    <p class="hint"><b>Packed level:</b> the whole floor is covered first, biggest items from the cab end, then each layer goes on the lowest tops so the load stays flat. ${vehicleIds.length ? "Showing the vehicles ticked on this job, filled in order." : "No vehicles ticked on this job, so this shows the first one that fits everything."} A planning aid: wheel arches and odd shapes aren't modelled, so allow some spare room. Dashed tops mean don't stack on.</p>
     ${warn.map((w) => `<p class="${w.startsWith('<span class="note">') ? "load-note" : "load-warn"}">${w}</p>`).join("")}${loads}`;
 }
 function summariseNames(list) {
@@ -123,11 +123,17 @@ function summariseNames(list) {
     .map(([n, c]) => c + " × " + esc(n))
     .join(", ");
 }
-function openLoadPlanner() {
-  const ids = document.getElementById("jobForm") ? chosenVehicles() : [];
+// The kit and vehicles the open load plan is for: a saved job (from its card) or the job being edited.
+let loadCtx = null;
+function openLoadPlanner(jobId) {
+  const job = jobId != null ? db.jobs.find((x) => x.id === jobId) : null;
+  const ids = job ? job.vehicleIds || [] : document.getElementById("jobForm") ? chosenVehicles() : [];
+  const kit = job ? job.kit || [] : draftKit;
+  loadCtx = { kit, ids, title: job ? job.title : null };
+  $("loadDialog")?.remove();
   const root = document.createElement("div");
   root.className = "modal";
   root.id = "loadDialog";
-  root.innerHTML = `<div class="panel load-dialog"><div class="line"><h2 style="margin:0">Van load plan</h2><div class="toolbar" style="margin:0"><button type="button" class="btn small secondary" onclick="printLoadPlan()">Print load plan</button><button type="button" class="btn small ghost" onclick="$('loadDialog').remove()">Close</button></div></div>${loadPlanner(draftKit, ids)}</div>`;
+  root.innerHTML = `<div class="panel load-dialog"><div class="line"><h2 style="margin:0">Van load plan${job ? " · " + esc(job.title) : ""}</h2><div class="toolbar" style="margin:0"><button type="button" class="btn small secondary" onclick="printLoadPlan()">Print load plan</button><button type="button" class="btn small ghost" onclick="$('loadDialog').remove();loadCtx=null">Close</button></div></div>${loadPlanner(kit, ids)}</div>`;
   document.body.appendChild(root);
 }

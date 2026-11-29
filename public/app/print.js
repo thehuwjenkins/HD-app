@@ -251,14 +251,15 @@ function printPlanChecklist(id) {
 
 // ---------- Van load plan ----------
 function printLoadPlan() {
-  const j = db.jobs.find((x) => x.id === editingJob) || { title: "New job" };
-  const ids = document.getElementById("jobForm") ? chosenVehicles() : j.vehicleIds || [];
+  const j = (loadCtx?.title && { title: loadCtx.title }) || db.jobs.find((x) => x.id === editingJob) || { title: "New job" };
+  const ids = loadCtx ? loadCtx.ids : document.getElementById("jobForm") ? chosenVehicles() : j.vehicleIds || [];
+  const kitList = loadCtx ? loadCtx.kit : draftKit;
   const vehicles = vehicleList().filter((v) => v.lengthCm && v.widthCm && v.heightCm);
-  const chosen = ids.length ? vehicles.filter((v) => ids.map(String).includes(String(v.id))) : vehicles.filter((v) => !planLoad(draftKit, db.inventory, [v]).left.length).slice(0, 1);
+  const chosen = ids.length ? vehicles.filter((v) => ids.map(String).includes(String(v.id))) : vehicles.filter((v) => !planLoad(kitList, db.inventory, [v]).left.length).slice(0, 1);
   if (!chosen.length) return alert("Tick a vehicle with a load space size first.");
-  const names = [...new Set(draftKit.map((k) => k.item))];
+  const names = [...new Set(kitList.map((k) => k.item))];
   const colourOf = (n) => LOAD_COLOURS[names.indexOf(n) % LOAD_COLOURS.length];
-  const plan = planLoad(draftKit, db.inventory, chosen);
+  const plan = planLoad(kitList, db.inventory, chosen);
   const loads = plan.loads
     .map(
       (l) => `<h2>${esc(l.vehicle.name)}: ${l.placed.length} items · ${l.volumePct}% of the space · ${kg(l.kg)}${l.payload ? " of " + kg(l.payload) : ""}${l.over ? ' <span class="warn">OVER PAYLOAD</span>' : ""}</h2>

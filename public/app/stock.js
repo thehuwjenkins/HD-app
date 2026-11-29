@@ -291,9 +291,11 @@ export function loadCheck(job,inventory=[],vehicles=[]){
   return {kg,unknown,payload,vehicles:chosen.map(v=>v.name),pct:payload?Math.round(kg/payload*100):null,over:payload>0&&kg>payload};
 }
 // ---------- Van load planner (3D packing) ----------
-// Packs a job's kit into a vehicle's load space. Boxes stay upright (they may turn 90° on the floor),
-// load from the cab end, biggest and heaviest first, and every box must sit on the floor or on
-// stackable boxes covering most of its base. A planning aid: wheel arches and odd shapes are not modelled.
+// Packs a job's kit into a vehicle's load space using the level-pack rule: cover the whole floor first,
+// biggest footprints first (cab end to rear doors), then build the next layer on the lowest tops, so the
+// load stays as level as possible. Boxes stay upright (they may turn 90°), and every box must sit on the
+// floor or on stackable boxes covering most of its base. Non-stackable kit goes on last.
+// A planning aid: wheel arches and odd shapes are not modelled.
 // Units: cm and kg. x = length from the bulkhead, y = across, z = up.
 export function loadItems(kit=[],inventory=[]){
   const byName=new Map(inventory.map(i=>[i.name,i]));
@@ -313,15 +315,17 @@ export function packVehicle(boxes,v,{support=0.75}={}){
   const L=num(v.lengthCm),W=num(v.widthCm),H=num(v.heightCm);
   const placed=[],left=[];
   if(!(L>0&&W>0&&H>0))return {placed,left:boxes.slice(),error:'No load space size for '+v.name};
-  // Stackable kit first (biggest, then heaviest), so nothing fragile ends up underneath; non-stackable items go on last.
-  const order=boxes.map((b,i)=>({...b,i})).sort((a,b)=>(a.stackable===b.stackable?0:a.stackable?-1:1)||(b.l*b.w*b.h)-(a.l*a.w*a.h)||b.kg-a.kg);
+  // Stackable kit first, so nothing fragile ends up underneath; within that the biggest footprint first (it
+  // covers the floor), then the tallest and heaviest. Non-stackable items go on last.
+  const order=boxes.map((b,i)=>({...b,i})).sort((a,b)=>(a.stackable===b.stackable?0:a.stackable?-1:1)||(b.l*b.w)-(a.l*a.w)||b.h-a.h||b.kg-a.kg);
   let points=[[0,0,0]];
   for(const b of order){
     let best=null;
     for(const [x,y,z] of points){
       for(const [l,w] of b.l===b.w?[[b.l,b.w]]:[[b.l,b.w],[b.w,b.l]]){
         if(x+l>L+0.01||y+w>W+0.01||z+b.h>H+0.01)continue;
-        if(best&&(x>best.x||(x===best.x&&(z>best.z||(z===best.z&&y>=best.y)))))continue;
+        // Level pack: the lowest spot wins (floor before any stacking, then the lowest tops), then the cab end.
+        if(best&&(z>best.z||(z===best.z&&(x>best.x||(x===best.x&&y>=best.y)))))continue;
         let clash=false;
         for(const p of placed)if(overlap1(x,x+l,p.x,p.x+p.l)&&overlap1(y,y+w,p.y,p.y+p.w)&&overlap1(z,z+b.h,p.z,p.z+p.h)){clash=true;break;}
         if(clash)continue;
@@ -344,11 +348,12 @@ export function packVehicle(boxes,v,{support=0.75}={}){
     const seen=new Set();
     points=points.filter(([x,y,z])=>{const k=x+','+y+','+z;if(seen.has(k))return false;seen.add(k);
       return !placed.some(q=>x>=q.x-0.01&&x<q.x+q.l-0.01&&y>=q.y-0.01&&y<q.y+q.w-0.01&&z>=q.z-0.01&&z<q.z+q.h-0.01);})
-      .sort((a,b)=>a[0]-b[0]||a[2]-b[2]||a[1]-b[1]);
+      .sort((a,b)=>a[2]-b[2]||a[0]-b[0]||a[1]-b[1]);
   }
   const vol=placed.reduce((s,p)=>s+p.l*p.w*p.h,0),kg=placed.reduce((s,p)=>s+p.kg,0);
   return {placed,left,volumePct:Math.round(vol/(L*W*H)*100),kg:Math.round(kg*10)/10,payload:num(v.payloadKg)||0,over:!!num(v.payloadKg)&&kg>num(v.payloadKg),
-    lengthUsed:placed.reduce((m,p)=>Math.max(m,p.x+p.l),0)};
+    lengthUsed:placed.reduce((m,p)=>Math.max(m,p.x+p.l),0),topHeight:placed.reduce((m,p)=>Math.max(m,p.z+p.h),0),
+    floorPct:Math.round(placed.filter(p=>p.z===0).reduce((s,p)=>s+p.l*p.w,0)/(L*W)*100)};
 }
 // Fill the chosen vehicles in order; whatever does not fit in one goes on to the next.
 export function planLoad(kit,inventory,vehicles){

@@ -218,3 +218,20 @@ test('free for a job\'s dates: other bookings at the same time and kit still out
   assert.equal(freeFor({...job, start: '', end: ''}, s, 'Nexo PS10'), 2, 'no dates: what is out right now');
   assert.equal(freeFor(s.jobs[0], s, 'Nexo PS10'), 4, "a job's own bookings don't count against itself");
 });
+
+test('van packing: level pack covers the floor before stacking, and fills the lowest tops first', () => {
+  const inv = [{name: 'Big case', lengthCm: 100, widthCm: 80, heightCm: 80, weightKg: 40}, {name: 'Trunk', lengthCm: 50, widthCm: 40, heightCm: 40, weightKg: 15}];
+  const van = {name: 'Van', lengthCm: 400, widthCm: 160, heightCm: 180};
+  // 8 big cases exactly cover the floor (4 × 2): none should be stacked while floor space is free.
+  let p = planLoad([{item: 'Big case', qty: 6}], inv, [van]).loads[0].placed;
+  assert.ok(p.every((b) => b.z === 0), 'six cases all on the floor');
+  assert.equal(Math.max(...p.map((b) => b.x + b.l)), 300, 'spread from the cab end');
+  // Trunks fill the rest of the floor before anything goes up a layer.
+  p = planLoad([{item: 'Big case', qty: 6}, {item: 'Trunk', qty: 8}], inv, [van]).loads[0].placed;
+  assert.ok(p.every((b) => b.z === 0), 'trunks fill the empty floor first');
+  // Once the floor is full, the next items go on the lowest tops (the 40 cm trunks), levelling the load.
+  p = planLoad([{item: 'Big case', qty: 6}, {item: 'Trunk', qty: 10}], inv, [van]).loads[0].placed;
+  const up = p.filter((b) => b.z > 0);
+  assert.equal(up.length, 2);
+  assert.ok(up.every((b) => b.z === 40), 'stacked on the low trunks, not on the tall cases');
+});
