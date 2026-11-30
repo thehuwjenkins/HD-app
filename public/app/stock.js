@@ -291,10 +291,13 @@ export function loadCheck(job,inventory=[],vehicles=[]){
   return {kg,unknown,payload,vehicles:chosen.map(v=>v.name),pct:payload?Math.round(kg/payload*100):null,over:payload>0&&kg>payload};
 }
 // ---------- Van load planner (3D packing) ----------
-// Packs a job's kit into a vehicle's load space using the level-pack rule: cover the whole floor first,
-// biggest footprints first (cab end to rear doors), then build the next layer on the lowest tops, so the
-// load stays as level as possible. Boxes stay upright (they may turn 90°), and every box must sit on the
-// floor or on stackable boxes covering most of its base. Non-stackable kit goes on last.
+// Packs a job's kit into a vehicle's load space the way a crew would: big, heavy kit on the floor first,
+// starting at the cab end, then lighter kit on top, layer by layer, so the load stays low and level.
+// - Heaviest first (in weight bands, so within a band the biggest footprints go down first and cover the floor).
+// - Every box takes the lowest spot it fits: the floor while there is room (light kit fills floor gaps too),
+//   then the lowest flat tops. Within a level, the cab end first, then from the near side across.
+// - Boxes stay upright (they may turn 90°). A stacked box needs a flat base under most of it, can't sit on
+//   anything marked "don't stack on", and can't sit on something much lighter than itself.
 // A planning aid: wheel arches and odd shapes are not modelled.
 // Units: cm and kg. x = length from the bulkhead, y = across, z = up.
 export function loadItems(kit=[],inventory=[]){
@@ -311,49 +314,65 @@ export function loadItems(kit=[],inventory=[]){
   return {boxes,noSize,inside};
 }
 const overlap1=(a0,a1,b0,b1)=>a0<b1-0.01&&b0<a1-0.01;
-export function packVehicle(boxes,v,{support=0.75}={}){
+const WEIGHT_BANDS=[40,20,10,5,0];
+export const weightBand=(kg)=>{const i=WEIGHT_BANDS.findIndex(t=>(Number(kg)||0)>=t);return i<0?WEIGHT_BANDS.length-1:i;};
+export function packVehicle(boxes,v,{support=0.75,heavier=1.5}={}){
   const L=num(v.lengthCm),W=num(v.widthCm),H=num(v.heightCm);
   const placed=[],left=[];
   if(!(L>0&&W>0&&H>0))return {placed,left:boxes.slice(),error:'No load space size for '+v.name};
-  // Stackable kit first, so nothing fragile ends up underneath; within that the biggest footprint first (it
-  // covers the floor), then the tallest and heaviest. Non-stackable items go on last.
-  const order=boxes.map((b,i)=>({...b,i})).sort((a,b)=>(a.stackable===b.stackable?0:a.stackable?-1:1)||(b.l*b.w)-(a.l*a.w)||b.h-a.h||b.kg-a.kg);
-  let points=[[0,0,0]];
-  for(const b of order){
-    let best=null;
-    for(const [x,y,z] of points){
-      for(const [l,w] of b.l===b.w?[[b.l,b.w]]:[[b.l,b.w],[b.w,b.l]]){
-        if(x+l>L+0.01||y+w>W+0.01||z+b.h>H+0.01)continue;
-        // Level pack: the lowest spot wins (floor before any stacking, then the lowest tops), then the cab end.
-        if(best&&(z>best.z||(z===best.z&&(x>best.x||(x===best.x&&y>=best.y)))))continue;
-        let clash=false;
-        for(const p of placed)if(overlap1(x,x+l,p.x,p.x+p.l)&&overlap1(y,y+w,p.y,p.y+p.w)&&overlap1(z,z+b.h,p.z,p.z+p.h)){clash=true;break;}
-        if(clash)continue;
-        if(z>0){
-          let area=0,ok=true;
-          for(const p of placed){
-            if(Math.abs(p.z+p.h-z)>0.01)continue;
-            const ox=Math.min(x+l,p.x+p.l)-Math.max(x,p.x),oy=Math.min(y+w,p.y+p.w)-Math.max(y,p.y);
-            if(ox>0&&oy>0){if(!p.stackable){ok=false;break;}area+=ox*oy;}
-          }
-          if(!ok||area<support*l*w)continue;
-        }
-        best={x,y,z,l,w};
+  const order=boxes.map((b,i)=>({...b,i})).sort((a,b)=>weightBand(a.kg)-weightBand(b.kg)||(b.l*b.w)-(a.l*a.w)||b.h-a.h||b.kg-a.kg||(a.stackable===b.stackable?0:a.stackable?-1:1)||a.i-b.i);
+  const r2=(n)=>Math.round(n*100)/100;
+  const fits=(x,y,z,l,w,h,kg)=>{
+    if(x+l>L+0.01||y+w>W+0.01||z+h>H+0.01)return null;
+    for(const p of placed)if(overlap1(x,x+l,p.x,p.x+p.l)&&overlap1(y,y+w,p.y,p.y+p.w)&&overlap1(z,z+h,p.z,p.z+p.h))return null;
+    if(z===0)return {layer:1};
+    let area=0,layer=1;
+    for(const p of placed){
+      if(Math.abs(p.z+p.h-z)>0.01)continue;
+      const ox=Math.min(x+l,p.x+p.l)-Math.max(x,p.x),oy=Math.min(y+w,p.y+p.w)-Math.max(y,p.y);
+      if(ox>0.01&&oy>0.01){
+        if(!p.stackable)return null;
+        if(p.kg>0&&kg>p.kg*heavier)return null; // nothing much heavier on top of lighter kit
+        area+=ox*oy;layer=Math.max(layer,p.layer+1);
       }
     }
+    return area>=support*l*w-0.01?{layer}:null;
+  };
+  for(const b of order){
+    const turns=b.l===b.w?[[b.l,b.w]]:[[b.l,b.w],[b.w,b.l]];
+    // Gap left across the van after a row of these from y: the orientation that leaves less gap wins a tie.
+    const gap=(y,w)=>{const room=W-y;return room-Math.floor(room/w+1e-9)*w;};
+    const levels=[0,...new Set(placed.filter(p=>p.stackable).map(p=>r2(p.z+p.h)))].sort((a,c)=>a-c);
+    let best=null;
+    for(const z of levels){
+      if(z+b.h>H+0.01)break;
+      // Corners worth trying at this level: the van walls and the edges of kit at, or supporting, this height.
+      const near=placed.filter(p=>p.z<=z+0.01&&p.z+p.h>=z-0.01);
+      const xs=[...new Set([0,...near.flatMap(p=>[r2(p.x),r2(p.x+p.l)])])].sort((a,c)=>a-c);
+      const ys=[...new Set([0,...near.flatMap(p=>[r2(p.y),r2(p.y+p.w)])])];
+      for(const x of xs){
+        for(const [l,w] of turns){
+          for(const y of [...new Set([...ys,r2(W-w)])].sort((a,c)=>a-c)){
+            if(y<0||(best&&y>best.y+0.01))continue;
+            const f=fits(x,y,z,l,w,b.h,b.kg);
+            if(!f)continue;
+            const better=!best||y<best.y-0.01||gap(y,w)<gap(best.y,best.w)-0.01||(Math.abs(gap(y,w)-gap(best.y,best.w))<=0.01&&l<best.l);
+            if(better)best={x,y,z,l,w,layer:f.layer};
+            break;
+          }
+        }
+        if(best)break;
+      }
+      if(best)break;
+    }
     if(!best){left.push(b);continue;}
-    const p={name:b.name,x:best.x,y:best.y,z:best.z,l:best.l,w:best.w,h:b.h,kg:b.kg,stackable:b.stackable};
-    placed.push(p);
-    points.push([p.x+p.l,p.y,p.z],[p.x,p.y+p.w,p.z],[p.x,p.y,p.z+p.h]);
-    const seen=new Set();
-    points=points.filter(([x,y,z])=>{const k=x+','+y+','+z;if(seen.has(k))return false;seen.add(k);
-      return !placed.some(q=>x>=q.x-0.01&&x<q.x+q.l-0.01&&y>=q.y-0.01&&y<q.y+q.w-0.01&&z>=q.z-0.01&&z<q.z+q.h-0.01);})
-      .sort((a,b)=>a[2]-b[2]||a[0]-b[0]||a[1]-b[1]);
+    placed.push({name:b.name,x:best.x,y:best.y,z:best.z,l:best.l,w:best.w,h:b.h,kg:b.kg,stackable:b.stackable,layer:best.layer});
   }
   const vol=placed.reduce((s,p)=>s+p.l*p.w*p.h,0),kg=placed.reduce((s,p)=>s+p.kg,0);
   return {placed,left,volumePct:Math.round(vol/(L*W*H)*100),kg:Math.round(kg*10)/10,payload:num(v.payloadKg)||0,over:!!num(v.payloadKg)&&kg>num(v.payloadKg),
     lengthUsed:placed.reduce((m,p)=>Math.max(m,p.x+p.l),0),topHeight:placed.reduce((m,p)=>Math.max(m,p.z+p.h),0),
-    floorPct:Math.round(placed.filter(p=>p.z===0).reduce((s,p)=>s+p.l*p.w,0)/(L*W)*100)};
+    floorPct:Math.round(placed.filter(p=>p.z===0).reduce((s,p)=>s+p.l*p.w,0)/(L*W)*100),
+    layers:placed.reduce((m,p)=>Math.max(m,p.layer),0)};
 }
 // Fill the chosen vehicles in order; whatever does not fit in one goes on to the next.
 export function planLoad(kit,inventory,vehicles){
@@ -497,4 +516,4 @@ export function jobTerms(job,company={},client={}){
   return {kind,title:String(company[kind==='install'?'termsInstallTitle':'termsHireTitle']||'').trim()||TERMS_KINDS[kind],text};
 }
 // Shared with the browser: the owner page loads this file as a module and uses the same checks.
-if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

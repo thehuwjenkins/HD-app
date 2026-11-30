@@ -85,7 +85,7 @@ test('van load check', () => {
   assert.equal(loadCheck({...job, vehicleIds: []}, inv, vans).pct, null);
 });
 
-import {packVehicle, planLoad} from '../public/app/stock.js';
+import {packVehicle, planLoad, loadItems} from '../public/app/stock.js';
 test('van packing: everything fits, nothing overlaps, floats or sits on non-stackable kit', () => {
   const inv = [
     {name: 'PS10 case', lengthCm: 60, widthCm: 45, heightCm: 75, weightKg: 30},
@@ -234,4 +234,24 @@ test('van packing: level pack covers the floor before stacking, and fills the lo
   const up = p.filter((b) => b.z > 0);
   assert.equal(up.length, 2);
   assert.ok(up.every((b) => b.z === 40), 'stacked on the low trunks, not on the tall cases');
+});
+test('van packing: heavy kit on the floor first, lighter kit on top, never heavier on lighter', () => {
+  const inv = [
+    {name: 'Generator', lengthCm: 75, widthCm: 58, heightCm: 60, weightKg: 90},
+    {name: 'Sub', lengthCm: 69, widthCm: 53, heightCm: 43, weightKg: 33},
+    {name: 'Amp', lengthCm: 40, widthCm: 48, heightCm: 9, weightKg: 18},
+    {name: 'Par', lengthCm: 25, widthCm: 26, heightCm: 30, weightKg: 4},
+    {name: 'Stand', lengthCm: 95, widthCm: 12, heightCm: 10, weightKg: 2.7},
+  ];
+  const kit = [{item: 'Par', qty: 12}, {item: 'Stand', qty: 20}, {item: 'Amp', qty: 4}, {item: 'Sub', qty: 4}, {item: 'Generator', qty: 1}];
+  const trailer = {name: 'Trailer', lengthCm: 200, widthCm: 150, heightCm: 150, payloadKg: 750};
+  const {placed, layers} = packVehicle(loadItems(kit, inv).boxes, trailer);
+  assert.equal(placed.length, 41);
+  // The heaviest go on the floor, from the cab end.
+  const gen = placed.find((p) => p.name === 'Generator');
+  assert.deepEqual([gen.x, gen.y, gen.z], [0, 0, 0]);
+  assert.ok(placed.filter((p) => p.name === 'Sub').every((p) => p.z === 0), 'subs on the floor');
+  const ov = (a0, a1, b0, b1) => a0 < b1 - 0.01 && b0 < a1 - 0.01;
+  for (const a of placed) if (a.z > 0) for (const b of placed) if (Math.abs(b.z + b.h - a.z) < 0.01 && ov(a.x, a.x + a.l, b.x, b.x + b.l) && ov(a.y, a.y + a.w, b.y, b.y + b.w)) assert.ok(a.kg <= b.kg * 1.5, `${a.name} (${a.kg} kg) must not sit on ${b.name} (${b.kg} kg)`);
+  assert.ok(layers >= 2);
 });

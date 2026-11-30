@@ -22,7 +22,7 @@ td.num,th.num{text-align:right}td.box{width:44px;text-align:center}.box i{displa
 .note{margin-top:14px;padding:10px 12px;border:1px solid #c5ccd6;border-radius:6px;white-space:pre-wrap}
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}.sign div{border-top:1px solid #111827;padding-top:4px;font-size:11px;color:#374151}
 .foot{margin-top:22px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:10px;color:#6b7280}
-svg{max-width:100%;height:auto;display:block;margin:6px 0}.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}
+svg{max-width:100%;height:auto;display:block;margin:6px 0}.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.swatch.num{width:auto;min-width:16px;height:16px;padding:0 3px;color:#fff;font-size:10px;font-weight:700;text-align:center;line-height:16px;vertical-align:-3px}.load-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin:6px 0}.load-legend>span{white-space:nowrap}.hint{color:#6b7280;font-size:11px}
 .stage-h{break-after:avoid}tr.acc td{font-size:11px;background:#fbfbfd}tr.acc td:nth-child(4){padding-left:18px}.lead-title{font:700 24px/1.2 Arial,sans-serif;margin:16px 0 14px}
 @media print{body{background:#fff}.actions{display:none!important}.sheet{box-shadow:none;margin:0;max-width:none;padding:0}
 @page{size:A4;margin:12mm}.ph:after,th,.cat td,.swatch,svg{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
@@ -257,15 +257,14 @@ function printLoadPlan() {
   const vehicles = vehicleList().filter((v) => v.lengthCm && v.widthCm && v.heightCm);
   const chosen = ids.length ? vehicles.filter((v) => ids.map(String).includes(String(v.id))) : vehicles.filter((v) => !planLoad(kitList, db.inventory, [v]).left.length).slice(0, 1);
   if (!chosen.length) return alert("Tick a vehicle with a load space size first.");
-  const names = [...new Set(kitList.map((k) => k.item))];
-  const colourOf = (n) => LOAD_COLOURS[names.indexOf(n) % LOAD_COLOURS.length];
   const plan = planLoad(kitList, db.inventory, chosen);
+  const key = loadKey(kitList, plan.loads);
   const loads = plan.loads
     .map(
       (l) => `<h2>${esc(l.vehicle.name)}: ${l.placed.length} items · ${l.volumePct}% of the space · ${kg(l.kg)}${l.payload ? " of " + kg(l.payload) : ""}${l.over ? ' <span class="warn">OVER PAYLOAD</span>' : ""}</h2>
-      ${l.placed.length ? loadDrawing(l, colourOf) + "<h3>From above (numbers = height of load in cm)</h3>" + loadTopView(l, colourOf) : "<p>Nothing loaded.</p>"}
-      <h3>Loading order</h3><table><thead><tr><th>Loaded</th><th>#</th><th>Item</th></tr></thead><tbody>${loadOrder(l)
-        .map((o, n) => `<tr><td class="box"><i></i></td><td>${n + 1}</td><td><span class="swatch" style="background:${colourOf(o.name)}"></span>${o.n > 1 ? o.n + " × " : ""}${esc(o.name)}${o.onTop ? ' <span class="muted">(stacked on top)</span>' : ""}</td></tr>`)
+      ${l.placed.length ? loadViews(l, key) : "<p>Nothing loaded.</p>"}
+      <h3>Loading order (cab end to doors; in each section the floor first, then each layer)</h3><table><thead><tr><th>Loaded</th><th>Section</th><th>Where</th><th>Item</th></tr></thead><tbody>${loadSteps(l)
+        .flatMap((g) => g.rows.flatMap((r) => r.items.map((o) => `<tr><td class="box"><i></i></td><td>${esc(g.title)}</td><td>${layerName(r.layer)}</td><td><span class="swatch num" style="background:${key.colourOf(o.name)}">${key.numOf(o.name)}</span>${o.n > 1 ? o.n + " × " : ""}${esc(o.name)}</td></tr>`)))
         .join("")}</tbody></table>`,
     )
     .join("");
