@@ -3,7 +3,7 @@ import {applyChanges,undoTo,replaceAll,isMigrated,loadState,currentState,legacyS
 import {listAudit,restoreBackup,runBackup,listBackups,status,counts,BACKUP_KEY} from './safety.js';
 import {storeFile,serveFile,MAX_FILE} from './files.js';
 import {migrate} from './migrate.js';
-import {generateImage} from './ai.js';
+import {generateImage,showAssistant} from './ai.js';
 import {crewPage,upgradePage} from './pages.js';
 import {whoIs,describe,visibleState,prepareChanges,checkAccessSetting} from './roles.js';
 import {syncAccess,accessStatus} from './accesssync.js';
@@ -59,7 +59,7 @@ async function api(req,env,url,email,owner){
   if(!owner&&migrated)who=whoIs(env,email,(await loadState(env)).state);
   const member=who.kind==='member';
   if(!owner&&!member)return reply('Forbidden',403);
-  if(member&&!['/api/changes','/api/files','/api/ai/image','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
+  if(member&&!['/api/changes','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
 
   if(method==='POST'&&path==='/api/migrate'){
     const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -95,6 +95,11 @@ async function api(req,env,url,email,owner){
   if(method==='POST'&&path==='/api/ai/image'){
     const denied=writeCheck(req,url,owner||who.sections?.includes('planner'));if(denied)return denied;
     return guarded(async()=>{const {prompt}=await readJson(req,10_000);return json({url:await generateImage(env,prompt)});});
+  }
+  // Show designer AI helper: the owner and team members with Jobs.
+  if(method==='POST'&&path==='/api/ai/show'){
+    const denied=writeCheck(req,url,owner||who.sections?.includes('jobs'));if(denied)return denied;
+    return guarded(async()=>json(await showAssistant(env,await readJson(req,400_000))));
   }
   // Google Drive: the owner connects; the owner and team members with the planner or jobs save event documents.
   if(path.startsWith('/api/google/'))return guarded(async()=>{

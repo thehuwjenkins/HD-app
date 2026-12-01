@@ -41,6 +41,12 @@ existing Cloudflare account; nothing else to sign up for. The `[ai]` section in 
   page. A few dozen images a day is typically within or close to the free allowance.
 - Without the `[ai]` section the rest of the planner works; the buttons explain that AI images are off.
 
+## AI helper in the Show Designer
+The Show Designer's **AI helper** (explains things, and builds or changes lighting looks and desk channel lists)
+uses the same `[ai]` binding, with a Workers AI text model: Llama 3.3 70B (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`).
+Set `AI_TEXT_MODEL` under `[vars]` to try another one. Show designs are stored in the `shows` table
+(migration `0010_shows.sql`): run step 2 again before deploying this version.
+
 ## Maps
 The site map uses Esri satellite imagery and OpenStreetMap, which need no key, and address search by Photon
 (OpenStreetMap data). Typing an address sends it to Photon. Each map has an **Open in Google Maps** link. Esri's
