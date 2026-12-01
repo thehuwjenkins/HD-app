@@ -9,7 +9,7 @@
 // Nothing here touches the live app, its data or your real Google Drive.
 import http from 'node:http';
 import {generateKeyPairSync, createSign} from 'node:crypto';
-import {mkdirSync, writeFileSync, rmSync} from 'node:fs';
+import {mkdirSync, writeFileSync, rmSync, readdirSync, statSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {makeD1, makeR2, sampleState, seedLegacy, assets} from '../test/fakes.js';
 import worker from '../src/worker.js';
@@ -55,7 +55,7 @@ async function fakeGoogle(url, init) {
     const {body} = parseMultipart(init.body, init.headers['content-type']);
     writeFileSync(pathOf(m[2]), body);
     console.log('  Drive: updated ' + pathOf(m[2]).slice(ROOT.length));
-    return ok({id: m[2], webViewLink: 'file://' + pathOf(m[2])});
+    return ok({id: m[2], webViewLink: 'https://drive.google.com/file/d/' + m[2] + '/view'});
   }
   const id = 'd' + driveNext++;
   if (!m[1]) {
@@ -68,7 +68,22 @@ async function fakeGoogle(url, init) {
     writeFileSync(pathOf(id), body);
     console.log('  Drive: saved   ' + pathOf(id).slice(ROOT.length) + (AS[driveItems.get(id).ext] || ''));
   }
-  return ok({id, webViewLink: 'file://' + pathOf(id)});
+  return ok({id, webViewLink: 'https://drive.google.com/file/d/' + id + '/view'});
+}
+
+// The pretend Drive in the browser: Drive links in the app open these pages instead of real Google Drive.
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'})[c]);
+function drivePage(id) {
+  const dir = pathOf(id), rel = dir.slice(DRIVE_DIR.length) || '/';
+  const kids = [...driveItems].filter(([, it]) => (it.parent || null) === (id || null));
+  const rows = kids.map(([k, it]) => {
+    const folder = statSync(pathOf(k)).isDirectory();
+    return `<li>${folder ? '📁' : '📄'} <a href="/preview-drive/${folder ? 'folder' : 'file'}/${k}">${esc(it.name + (it.ext || ''))}</a>${AS[it.ext] ? ' <small>' + AS[it.ext] + '</small>' : ''}</li>`;
+  }).join('');
+  const up = id ? `<p><a href="/preview-drive/folder/${driveItems.get(id).parent || ''}">↑ Up</a></p>` : '';
+  return `<!doctype html><meta charset="utf-8"><title>Pretend Google Drive</title><body style="font:16px Arial;margin:30px;max-width:800px">
+    <p style="background:#fff3cd;padding:10px;border-radius:8px">Preview only: this is the pretend Google Drive. The same files are in the <b>preview-drive</b> folder in the project. Once deployed, these go to your real Google Drive.</p>
+    <h2>My Drive${esc(rel.replace(/\//g, ' › ').replace(/^ › /, ' › '))}</h2>${up}<ul style="line-height:1.9">${rows || '<li>Empty</li>'}</ul>`;
 }
 
 const realFetch = globalThis.fetch;
@@ -119,6 +134,16 @@ http.createServer(async (req, res) => {
     for await (const c of req) chunks.push(c);
     const headers = {...req.headers};
     delete headers.host;
+    if (req.url.startsWith('/preview-drive/')) {
+      const [, , kind, id = ''] = req.url.split('/');
+      if (kind === 'file' && driveItems.has(id)) {
+        const it = driveItems.get(id), type = it.ext === '.html' ? 'text/html' : 'text/plain';
+        res.writeHead(200, {'content-type': type + '; charset=utf-8', ...(it.ext === '.html' ? {} : {'content-disposition': 'inline'})});
+        return res.end(readFileSync(pathOf(id)));
+      }
+      res.writeHead(200, {'content-type': 'text/html; charset=utf-8'});
+      return res.end(drivePage(driveItems.has(id) ? id : null));
+    }
     const host = /^[\w.-]+(:\d+)?$/.test(req.headers.host || '') ? req.headers.host : 'localhost:' + PORT;
     let r = await call(req.url, {method: req.method, headers, body: chunks.length ? Buffer.concat(chunks) : undefined}, host);
     // "Connect Google Drive" would go to Google's sign-in page; in preview, come straight back connected.
@@ -132,7 +157,13 @@ http.createServer(async (req, res) => {
     const cookies = r.headers.getSetCookie?.() || [];
     if (cookies.length) out['set-cookie'] = cookies.map((c) => c.replace(/; Secure/i, ''));
     res.writeHead(r.status, out);
-    res.end(Buffer.from(await r.arrayBuffer()));
+    let body = Buffer.from(await r.arrayBuffer());
+    if ((out['content-type'] || '').includes('json')) {
+      const t = body.toString('utf8').replace(/https:\/\/drive\.google\.com\/(?:drive\/folders|file\/d)\/(d\d+)(?:\/view)?/g, (m0, id) => `http://${host}/preview-drive/${statSync(pathOf(id)).isDirectory() ? 'folder' : 'file'}/${id}`);
+      body = Buffer.from(t);
+      delete out['content-length'];
+    }
+    res.end(body);
   } catch (e) {
     console.error(e);
     res.writeHead(500, {'content-type': 'text/plain'});
