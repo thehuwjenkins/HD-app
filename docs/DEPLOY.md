@@ -44,7 +44,10 @@ existing Cloudflare account; nothing else to sign up for. The `[ai]` section in 
 ## AI helper in the Show Designer
 The Show Designer's **AI helper** (explains things, and builds or changes lighting looks and desk channel lists)
 uses the same `[ai]` binding, with a Workers AI text model: Llama 3.3 70B (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`).
-Set `AI_TEXT_MODEL` under `[vars]` to try another one. Show designs are stored in the `shows` table
+Set `AI_TEXT_MODEL` under `[vars]` to try another one.
+Show Designer files (QLC+ workspace, patch list, lighting plan, channel list and sheet, X32/M32 scene) are saved
+to Google Drive with **Save to Drive**, and each download is saved there too: in the event's folder › Show files
+when the design is linked to a job, otherwise in HD Events HQ › Show designs › design name. Show designs are stored in the `shows` table
 (migration `0010_shows.sql`): run step 2 again before deploying this version.
 
 ## Maps

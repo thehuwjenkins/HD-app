@@ -171,7 +171,7 @@ async function savePlanToDrive(planId) {
   const p = db.plans.find((x) => x.id === planId);
   if (!p) return;
   const job = planJob(p);
-  const files = [...planFiles(p), ...(job && canSee("Jobs") ? await jobPaperwork(job) : [])];
+  const files = [...planFiles(p), ...(job && canSee("Jobs") ? await jobPaperwork(job) : []), ...(job ? sdFilesForJob(job.id) : [])];
   await sendToDrive("plan:" + p.id, p.title, (p.eventDate || todayKey()).slice(0, 4), files);
 }
 async function saveJobToDrive(jobId) {
@@ -179,7 +179,7 @@ async function saveJobToDrive(jobId) {
   if (!j) return;
   const plan = db.plans.find((x) => x.jobId === j.id);
   if (plan && canSee("Event Planner")) return savePlanToDrive(plan.id);
-  await sendToDrive("job:" + j.id, j.title, String(j.start || todayKey()).slice(0, 4), await jobPaperwork(j));
+  await sendToDrive("job:" + j.id, j.title, String(j.start || todayKey()).slice(0, 4), [...(await jobPaperwork(j)), ...sdFilesForJob(j.id)]);
 }
 // Buttons for a plan or job: Save to Drive, and Open folder once it has one.
 function driveButtons(ref, saveCall, withFolder = false) {

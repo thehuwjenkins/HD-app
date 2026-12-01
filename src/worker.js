@@ -12,7 +12,7 @@ import {handleClientLink} from './clientlink.js';
 import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
-import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink} from './google.js';
+import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,REF as DRIVE_REF} from './google.js';
 import {STATIC} from './static.gen.js';
 // App code, styles and logo bundled into the worker (see tools/bundle-static.mjs).
 function bundled(path){
@@ -107,7 +107,7 @@ async function api(req,env,url,email,owner){
     if(method==='GET'&&path==='/api/google/callback'&&owner)return finishConnect(req,env,url,email);
     if(method==='GET'&&path==='/api/google/status'){
       const ref=url.searchParams.get('ref')||'';
-      return json({...await googleStatus(env),folderLink:/^(plan|job):\d{1,20}$/.test(ref)?await eventFolderLink(env,ref):''});
+      return json({...await googleStatus(env),folderLink:DRIVE_REF.test(ref)?await eventFolderLink(env,ref):''});
     }
     if(method==='POST'&&path==='/api/google/disconnect'){
       const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -115,8 +115,8 @@ async function api(req,env,url,email,owner){
     }
     if(method==='POST'&&path==='/api/google/save'){
       const item=await readJson(req,3_500_000);
-      const area=String(item?.ref||'').startsWith('job:')?'jobs':'plans';
-      const denied=writeCheck(req,url,owner||(member&&(who.write.has(area)||who.write.has('plans'))));if(denied)return denied;
+      const r0=String(item?.ref||''),area=r0.startsWith('job:')?'jobs':r0.startsWith('show:')?'shows':'plans';
+      const denied=writeCheck(req,url,owner||(member&&(who.write.has(area)||(area!=='shows'&&who.write.has('plans')))));if(denied)return denied;
       return json(await saveToDrive(env,item));
     }
     return reply('Not found',404);

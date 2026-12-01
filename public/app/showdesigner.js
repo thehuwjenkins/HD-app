@@ -117,9 +117,12 @@ function sdHeader(d, exports) {
       <label><span class="muted">Job (optional)</span><select class="field" ${ro} onchange="sdField('jobId',this.value)"><option value="">Not linked to a job</option>${jobs.map((j) => `<option value="${j.id}" ${String(j.id) === String(d.jobId) ? "selected" : ""}>${esc(j.title)}${j.start ? " · " + esc(String(j.start).slice(0, 10)) : ""}</option>`).join("")}</select></label>
     </div>
     <div class="toolbar">${exports}</div>
+    ${sdDriveBar(d)}
   </div>`;
 }
-function sdDownload(name, text, type) {
+// Downloads also put a copy in Google Drive (when connected): `drive` is the file as Drive should store it.
+function sdDownload(name, text, type, drive) {
+  if (drive) sdDriveQuiet(drive);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([text], { type }));
   a.download = name;
@@ -710,13 +713,11 @@ function sdExportQlc() {
     problems = patchProblems(d.fixtures);
   if (problems.length && !confirm("Some lights have address problems:\n\n" + problems.join("\n") + "\n\nDownload anyway? Lights that run past channel 512 are left out.")) return;
   const f = qlcWorkspace(d);
-  sdDownload(f.name, f.text, "application/xml");
+  sdDownload(f.name, f.text, "application/xml", sdLightingFiles(d)[0]);
 }
 function sdExportPatch() {
   const d = sdDesign();
-  const cell = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
-  const rows = [["#", "Name", "Type", "Position", "Universe", "Start address", "Channels", "Channel order"], ...d.fixtures.map((f) => [f.id, f.name, FIXTURE_TYPES[f.type]?.label, f.position, f.universe, f.address, fixtureChannels(f).length, fixtureChannels(f).join(" / ")])];
-  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " patch.csv", rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n", "text/csv;charset=utf-8");
+  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " patch.csv", sdPatchCsv(d), "text/csv;charset=utf-8", sdLightingFiles(d)[1]);
 }
 
 // ---------- Mixing desk ----------
@@ -866,25 +867,121 @@ function sdMixDelete(i) {
 }
 function sdMixCsv() {
   const d = sdDesign();
-  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " channel list.csv", mixerCsv(d), "text/csv;charset=utf-8");
+  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " channel list.csv", mixerCsv(d), "text/csv;charset=utf-8", sdMixerFiles(d)[0]);
 }
 function sdMixScene() {
-  const f = x32Scene(sdDesign());
-  sdDownload(f.name, f.text, "text/plain");
+  const d = sdDesign(),
+    f = x32Scene(d);
+  sdDownload(f.name, f.text, "text/plain", sdMixerFiles(d).find((x) => x.as === "raw"));
 }
 function sdMixPrint() {
   const d = sdDesign(),
     w = window.open("", "_blank");
   if (!w) return alert("Allow pop-ups to print the channel sheet.");
+  sdDriveQuiet(sdMixerFiles(d)[1]);
+  w.document.write(sdMixSheetHtml(d).replace("</body>", "<script>print()<\/script></body>"));
+  w.document.close();
+}
+const SD_SHEET_CSS = `body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{margin:0 0 4px;font-size:22px}h2{font-size:16px;margin:18px 0 6px}p{margin:0 0 14px;color:#555}
+  table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:18px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eee}
+  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #999;vertical-align:-2px;margin-right:5px}`;
+function sdMixSheetHtml(d) {
   const job = sdJobName(d.jobId);
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>
-    body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{margin:0 0 4px;font-size:22px}p{margin:0 0 14px;color:#555}
-    table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:18px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left}th{background:#eee}
-    .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #999;vertical-align:-2px;margin-right:5px}</style></head><body>
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>${SD_SHEET_CSS}</style></head><body>
     <h1>${esc(d.name)}</h1><p>${esc(DESKS[d.desk]?.label || "")}${job ? " · " + esc(job) : ""} · ${d.channels.length} channels</p>
     <table><tr><th>Ch</th><th>Name</th><th>Source</th><th>Colour</th><th>48V</th><th>Group</th><th>Mic / DI / notes</th></tr>
     ${d.channels.map((c, i) => `<tr><td>${i + 1}</td><td><b>${esc(c.name)}</b></td><td>${esc(c.source)}</td><td><span class="sw" style="background:${DESK_COLOURS[c.colour][1]}"></span>${DESK_COLOURS[c.colour][0]}</td><td>${c.phantom ? "48V" : ""}</td><td>${esc(c.group)}</td><td>${esc(c.notes)}</td></tr>`).join("")}</table>
     ${d.mixes.length ? `<table><tr><th>Mix</th><th>Name</th><th>Type</th><th>Notes</th></tr>${d.mixes.map((m, i) => `<tr><td>${i + 1}</td><td><b>${esc(m.name)}</b></td><td>${m.type}</td><td>${esc(m.notes)}</td></tr>`).join("")}</table>` : ""}
-    <script>print()<\/script></body></html>`);
-  w.document.close();
+    </body></html>`;
+}
+// Lighting plan as a document: the patch, what each look does, and each chase's steps.
+function sdLightingHtml(d) {
+  const job = sdJobName(d.jobId),
+    name = (id) => d.fixtures.find((f) => String(f.id) === String(id))?.name || "Light " + id;
+  const lookText = (l) => {
+    const x = cleanLook(l);
+    return `<span class="sw" style="background:${x.colour}"></span>${x.dim}%${x.strobe ? ", strobe " + x.strobe + "%" : ""}${x.pan || x.tilt !== 50 ? `, pan ${x.pan}, tilt ${x.tilt}` : ""}`;
+  };
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>${SD_SHEET_CSS}</style></head><body>
+    <h1>${esc(d.name)}</h1><p>Lighting plan${job ? " · " + esc(job) : ""} · ${d.fixtures.length} lights · ${d.scenes.length} looks · ${d.chases.length} chases</p>
+    <h2>Patch</h2><table><tr><th>#</th><th>Light</th><th>Type</th><th>Position</th><th>DMX</th><th>Channel order</th></tr>
+    ${d.fixtures.map((f) => `<tr><td>${f.id}</td><td><b>${esc(f.name)}</b></td><td>${esc(FIXTURE_TYPES[f.type]?.label || f.type)}</td><td>${esc(f.position)}</td><td>U${f.universe} · ${f.address}–${f.address + fixtureChannels(f).length - 1}</td><td>${esc(fixtureChannels(f).join(", "))}</td></tr>`).join("")}</table>
+    <h2>Looks</h2><table><tr><th>Look</th><th>What the lights do (anything not listed is off)</th></tr>
+    ${d.scenes.map((s) => `<tr><td><b>${esc(s.name)}</b></td><td>${Object.entries(s.looks).map(([id, l]) => `${esc(name(id))}: ${lookText(l)}`).join("<br>") || "All off"}</td></tr>`).join("")}</table>
+    <h2>Chases</h2><table><tr><th>Chase</th><th>Steps (look · fade in · hold)</th></tr>
+    ${d.chases.map((c) => `<tr><td><b>${esc(c.name)}</b></td><td>${c.steps.map((st, i) => `${i + 1}. ${esc(d.scenes.find((s) => s.id === st.scene)?.name || "")} · ${st.fade / 1000} s · ${st.hold / 1000} s`).join("<br>")}</td></tr>`).join("")}</table>
+    </body></html>`;
+}
+function sdPatchCsv(d) {
+  const cell = (v) => (/[",\n]/.test(String(v)) ? '"' + String(v).replace(/"/g, '""') + '"' : String(v));
+  const rows = [["#", "Name", "Type", "Position", "Universe", "Start address", "Channels", "Channel order"], ...d.fixtures.map((f) => [f.id, f.name, FIXTURE_TYPES[f.type]?.label, f.position, f.universe, f.address, fixtureChannels(f).length, fixtureChannels(f).join(" / ")])];
+  return rows.map((r) => r.map(cell).join(",")).join("\r\n") + "\r\n";
+}
+
+// ---------- Google Drive ----------
+// Files for a design, as Google Drive stores them (QLC+ and scene files exactly as made, lists as
+// Google Sheets, sheets and plans as Google Docs). All go in the "Show files" folder.
+function sdLightingFiles(d) {
+  const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Lighting";
+  return [
+    { sub: "Show files", name: qlcWorkspace(d).name, as: "raw", text: qlcWorkspace(d).text },
+    { sub: "Show files", name: n + " · patch list", as: "sheet", csv: sdPatchCsv(d) },
+    { sub: "Show files", name: n + " · lighting plan", as: "doc", html: sdLightingHtml(d) },
+  ];
+}
+function sdMixerFiles(d) {
+  const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Desk";
+  const out = [
+    { sub: "Show files", name: n + " · channel list", as: "sheet", csv: mixerCsv(d) },
+    { sub: "Show files", name: n + " · channel sheet", as: "doc", html: sdMixSheetHtml(d) },
+  ];
+  if (DESKS[d.desk]?.scene) out.push({ sub: "Show files", name: x32Scene(d).name, as: "raw", text: x32Scene(d).text });
+  return out;
+}
+const sdFiles = (d) => (d.kind === "mixer" ? sdMixerFiles(d) : sdLightingFiles(d));
+// Where a design's files go: its job's event folder (the event plan's, if the job has one), or its own
+// folder under HD Events HQ › Show designs when it isn't linked to a job.
+function sdDriveTarget(d) {
+  const job = d.jobId && db.jobs.find((j) => String(j.id) === String(d.jobId));
+  if (job) {
+    const plan = canSee("Event Planner") && db.plans.find((p) => p.jobId === job.id);
+    if (plan) return { ref: "plan:" + plan.id, title: plan.title, year: (plan.eventDate || todayKey()).slice(0, 4) };
+    return { ref: "job:" + job.id, title: job.title, year: String(job.start || todayKey()).slice(0, 4) };
+  }
+  return { ref: "show:" + d.id, title: d.name, year: todayKey().slice(0, 4) };
+}
+// Files of every show design linked to a job, for "Save to Drive" on the job or its event plan.
+function sdFilesForJob(jobId) {
+  if (!canSee("Show Designer")) return [];
+  return db.shows.filter((s) => String(s.jobId) === String(jobId)).flatMap(sdFiles);
+}
+function sdDriveBar(d) {
+  if (!driveReady()) return "";
+  if (!driveInfo.connected) return me.owner ? `<p class="hint">Connect Google Drive under Branding and every file made here is also saved to your Drive.</p>` : "";
+  const t = sdDriveTarget(d);
+  return `<div class="toolbar">${driveButtons(t.ref, `sdSaveToDrive(${d.id})`, true)}<span class="hint">Every download is also saved to Google Drive, in ${d.jobId && sdJobName(d.jobId) ? "the event's folder" : "HD Events HQ › Show designs"} › Show files.</span></div>`;
+}
+async function sdSaveToDrive(id) {
+  const d = db.shows.find((s) => s.id === id);
+  if (!d) return;
+  const t = sdDriveTarget(d);
+  await sendToDrive(t.ref, t.title, t.year, sdFiles(d));
+}
+// Save one file in the background, without interrupting.
+async function sdDriveQuiet(file) {
+  const d = sdDesign();
+  if (!file || !d || !driveInfo?.connected) return;
+  const t = sdDriveTarget(d);
+  try {
+    const r = await fetch("/api/google/save", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...t, ...file }) });
+    if (!r.ok) throw Error((await r.text()).slice(0, 200));
+    const res = await r.json();
+    if (res.folderLink && !driveFolders[t.ref]) {
+      driveFolders[t.ref] = res.folderLink;
+      if ($("sdStage") || $("sdChCount")) render();
+    }
+    toast("Saved to Google Drive: " + file.name);
+  } catch (e) {
+    alert("Downloaded, but it didn't save to Google Drive: " + e.message);
+  }
 }
