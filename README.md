@@ -16,7 +16,7 @@ Cloudflare Worker app: owner dashboard, crew portal, stock and shortage checker,
 | `src/owner.html` | Owner page shell |
 | `public/app/` | Owner app in the browser, one file per area: overview, pipeline, calendar, jobs, inventory, CRM, … |
 | `public/app/planner*.js`, `sitemap.js`, `creative.js` | Event planner: checklist and documents, site map, creative board and poster studio |
-| `public/app/showdesigner.js`, `showfile.js` | Show Designer: lighting looks and chases on a stage view, exported as a QLC+ workspace (.qxw); mixing desk channel lists (CSV, printed sheet, X32/M32 scene); AI helper (`src/ai.js`) |
+| `public/app/showdesigner.js`, `showfile.js` | Show Designer: lighting looks and chases on a stage view, exported as a QLC+ workspace (.qxw); show sheets for mixing desks (inputs 1–48, outputs 1–16, matrix 1–6, groups 1–8; printed, blank or filled in, CSV, X32/M32 scene); AI helper (`src/ai.js`) |
 | `public/app/styles.css` | Styles, with colour and spacing tokens at the top |
 | `public/app/stock.js` | Stock checks, shared by server and browser |
 | `migrations/` | D1 database schema |

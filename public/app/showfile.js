@@ -174,20 +174,45 @@ export const DESKS = {
 export const DESK_COLOURS = { off: ['Off', '#3a3d4a', 'OFF'], red: ['Red', '#e5484d', 'RD'], green: ['Green', '#46a758', 'GN'], yellow: ['Yellow', '#f5d90a', 'YE'], blue: ['Blue', '#3e63dd', 'BL'], purple: ['Purple', '#8e4ec6', 'MG'], cyan: ['Light blue', '#3fc6e0', 'CY'], white: ['White', '#eeeeee', 'WH'] };
 export const MIX_TYPES = ['Aux', 'Group', 'FX', 'Matrix', 'Main'];
 
+// A show sheet: inputs, outputs (aux/mix sends to wedges, IEMs, PA), matrix sends and groups/buses.
+export const SHEET_SIZES = { channels: 48, outputs: 16, matrices: 6, groups: 8 };
+export const SHEET_MAX = { outputs: 64, matrices: 16, groups: 32 };
+const slot = (x) => ({ name: text(x?.name, 24), feeds: text(x?.feeds, 40), notes: text(x?.notes, 120) });
+const list = (a, max) => (Array.isArray(a) ? a : []).slice(0, max).map(slot);
 export function cleanMixer(d) {
   const desk = DESKS[d?.desk] ? d.desk : 'SQ5', max = DESKS[desk].inputs;
-  const channels = (Array.isArray(d?.channels) ? d.channels : []).slice(0, max).map((c, i) => ({
-    name: text(c?.name, 24), source: text(c?.source, 30) || 'Local ' + (i + 1), colour: DESK_COLOURS[c?.colour] ? c.colour : 'off', phantom: c?.phantom === true, group: text(c?.group, 24), notes: text(c?.notes, 120),
+  const channels = (Array.isArray(d?.channels) ? d.channels : []).slice(0, max).map((c) => ({
+    name: text(c?.name, 24), source: text(c?.source, 30), mic: text(c?.mic, 40), stand: text(c?.stand, 30), colour: DESK_COLOURS[c?.colour] ? c.colour : 'off', phantom: c?.phantom === true, group: text(c?.group, 24), notes: text(c?.notes, 120),
   }));
-  const mixes = (Array.isArray(d?.mixes) ? d.mixes : []).slice(0, DESKS[desk].mixes + 8).map((m, i) => ({ name: text(m?.name, 24) || 'Mix ' + (i + 1), type: MIX_TYPES.includes(m?.type) ? m.type : 'Aux', notes: text(m?.notes, 120) }));
-  return { desk, channels, mixes };
+  let { outputs, matrices, groups } = d || {};
+  // Earlier desk setups (and some AI answers) have one "mixes" list: sort it into the sections.
+  if (!Array.isArray(outputs) && !Array.isArray(matrices) && !Array.isArray(groups) && Array.isArray(d?.mixes)) {
+    const m = d.mixes.filter((x) => x && typeof x === 'object');
+    outputs = m.filter((x) => !['Matrix', 'Group'].includes(x.type)).map((x) => ({ ...x, feeds: x.feeds || (x.type === 'FX' ? 'FX send' : x.type === 'Main' ? 'Main PA' : '') }));
+    matrices = m.filter((x) => x.type === 'Matrix');
+    groups = m.filter((x) => x.type === 'Group');
+  }
+  return { desk, channels, outputs: list(outputs, SHEET_MAX.outputs), matrices: list(matrices, SHEET_MAX.matrices), groups: list(groups, SHEET_MAX.groups) };
+}
+// Pad a show sheet to its standard size (48 / 16 / 6 / 8, or fewer inputs if the desk has fewer).
+export function padSheet(d) {
+  const m = cleanMixer(d), n = Math.min(SHEET_SIZES.channels, DESKS[m.desk].inputs);
+  const pad = (a, size, blank) => [...a, ...Array.from({ length: Math.max(0, size - a.length) }, blank)];
+  return {
+    ...m,
+    channels: pad(m.channels, n, () => ({ name: '', source: '', mic: '', stand: '', colour: 'off', phantom: false, group: '', notes: '' })),
+    outputs: pad(m.outputs, SHEET_SIZES.outputs, () => slot()),
+    matrices: pad(m.matrices, SHEET_SIZES.matrices, () => slot()),
+    groups: pad(m.groups, SHEET_SIZES.groups, () => slot()),
+  };
 }
 
 const csvCell = (v) => { const s = String(v ?? ''); return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + (/^[=+\-@]/.test(s) ? "'" : '') + s.replace(/"/g, '""') + '"' : s; };
 export function mixerCsv(design) {
   const d = cleanMixer(design);
-  const rows = [['Ch', 'Name', 'Source', 'Colour', '48V', 'Group', 'Notes'], ...d.channels.map((c, i) => [i + 1, c.name, c.source, DESK_COLOURS[c.colour][0], c.phantom ? 'Yes' : '', c.group, c.notes])];
-  if (d.mixes.length) rows.push([], ['Mix', 'Name', 'Type', '', '', '', 'Notes'], ...d.mixes.map((m, i) => [i + 1, m.name, m.type, '', '', '', m.notes]));
+  const rows = [['Ch', 'Name', 'Mic / DI', 'Stand', '48V', 'Source', 'Colour', 'Group', 'Notes'], ...d.channels.map((c, i) => [i + 1, c.name, c.mic, c.stand, c.phantom ? 'Yes' : '', c.source, DESK_COLOURS[c.colour][0], c.group, c.notes])];
+  for (const [title, key] of [['Output', 'outputs'], ['Matrix', 'matrices'], ['Group / bus', 'groups']])
+    if (d[key].length) rows.push([], [title, 'Name', key === 'groups' ? 'Contains' : 'Feeds', 'Notes'], ...d[key].map((x, i) => [i + 1, x.name, x.feeds, x.notes]));
   return rows.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 // X32 / M32 scene (.scn): channel names, colours, input sources and phantom power. Load it with
@@ -201,8 +226,9 @@ export function x32Scene(design) {
     L.push(`/ch/${nn}/config ${q(c.name.slice(0, 12))} 1 ${DESK_COLOURS[c.colour][2]} ${Math.min(64, Math.max(1, src))}`);
   });
   d.channels.slice(0, 32).forEach((c, i) => L.push(`/headamp/${String(i).padStart(3, '0')} +0.0 ${c.phantom ? 'ON' : 'OFF'}`));
-  d.mixes.filter((m) => m.type === 'Aux').slice(0, 16).forEach((m, i) => L.push(`/bus/${String(i + 1).padStart(2, '0')}/config ${q(m.name.slice(0, 12))} 1 OFF`));
+  d.outputs.slice(0, 16).forEach((m, i) => L.push(`/bus/${String(i + 1).padStart(2, '0')}/config ${q(m.name.slice(0, 12))} 1 OFF`));
+  d.matrices.slice(0, 6).forEach((m, i) => L.push(`/mtx/${String(i + 1).padStart(2, '0')}/config ${q(m.name.slice(0, 12))} 1 OFF`));
   return { name: name.replace(/[^\w .-]+/g, '').trim() + '.scn', text: L.join('\n') + '\n' };
 }
 
-if (typeof window !== 'undefined') Object.assign(window, { FIXTURE_TYPES, LIGHT_POSITIONS, fixtureChannels, defaultLook, cleanLook, channelValue, fixtureValues, cleanLighting, patchProblems, nextAddress, qlcWorkspace, DESKS, DESK_COLOURS, MIX_TYPES, cleanMixer, mixerCsv, x32Scene });
+if (typeof window !== 'undefined') Object.assign(window, { FIXTURE_TYPES, LIGHT_POSITIONS, fixtureChannels, defaultLook, cleanLook, channelValue, fixtureValues, cleanLighting, patchProblems, nextAddress, qlcWorkspace, DESKS, DESK_COLOURS, MIX_TYPES, cleanMixer, padSheet, SHEET_SIZES, SHEET_MAX, mixerCsv, x32Scene });

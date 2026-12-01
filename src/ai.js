@@ -2,7 +2,7 @@
 // using Cloudflare Workers AI on the same Cloudflare account. No separate API key.
 // Images go straight into file storage; only their /files/... address is kept in the plan.
 import {storeFile} from './files.js';
-import {FIXTURE_TYPES,LIGHT_POSITIONS,cleanLighting,DESKS,DESK_COLOURS,MIX_TYPES,cleanMixer} from '../public/app/showfile.js';
+import {FIXTURE_TYPES,LIGHT_POSITIONS,cleanLighting,DESKS,DESK_COLOURS,cleanMixer} from '../public/app/showfile.js';
 
 const DEFAULT_MODEL='@cf/black-forest-labs/flux-1-schnell';
 export const MAX_PROMPT=1500;
@@ -35,11 +35,13 @@ A lighting design is JSON: {"fixtures":[...],"scenes":[...],"chases":[...]}.
   Give each fixture its own DMX addresses, one after another without overlapping (address + channel count).
 - scene (a look): {"id":int,"name":str,"looks":{"<fixture id>":{"dim":0-100,"colour":"#rrggbb","strobe":0-100,"pan":-100..100 (left/right),"tilt":0-100 (0 up, 50 straight, 100 down)}}}. Fixtures missing from looks are off.
 - chase: {"id":int,"name":str,"steps":[{"scene":scene id,"fade":ms,"hold":ms}]}. Steps loop.`;
-const MIXER_GUIDE=`You help an events production company set up mixing desk channel lists.
-A desk setup is JSON: {"desk":one of ${Object.keys(DESKS).join('|')},"channels":[...],"mixes":[...]}.
-- channel: {"name":str (max 12 characters is safest on desks),"source":str (e.g. "Local 1", "Stagebox 1", "USB 1"),"colour":one of ${Object.keys(DESK_COLOURS).join('|')},"phantom":bool (48V, true for condensers and active DI boxes),"group":str (e.g. Drums, Vocals),"notes":str (mic or DI choice, stand)}.
-- mix: {"name":str,"type":one of ${MIX_TYPES.join('|')},"notes":str}. Use Aux for monitor mixes and FX sends.
-Use sensible colour coding by group (e.g. drums red, bass/guitars green or yellow, keys purple, vocals blue, playback white).`;
+const MIXER_GUIDE=`You help an events production company fill in show sheets for mixing desks.
+A show sheet is JSON: {"desk":one of ${Object.keys(DESKS).join('|')},"channels":[...],"outputs":[...],"matrices":[...],"groups":[...]}.
+- channel (input): {"name":str (max 12 characters is safest on desks),"mic":str (mic or DI, e.g. "SM58", "Active DI"),"stand":str (e.g. "Short boom", "Tall boom", "Clip"),"phantom":bool (48V, true for condensers and active DI boxes),"source":str (e.g. "Stagebox 1", "Local 1"),"colour":one of ${Object.keys(DESK_COLOURS).join('|')},"group":str (e.g. Drums, Vocals),"notes":str}.
+- output (aux / mix sends: monitor wedges, IEMs, FX sends, PA feeds): {"name":str,"feeds":str (what it feeds, e.g. "Wedge DS centre", "IEM drummer", "Reverb FX"),"notes":str}. Usually 16.
+- matrix: {"name":str,"feeds":str (e.g. "Delay towers", "Front fills", "Record feed"),"notes":str}. Usually 6.
+- group (subgroups / buses): {"name":str,"feeds":str (what goes into it, e.g. "Drums 1-10"),"notes":str}. Usually 8.
+Number channels from 1 in order; leave unused slots out. Use sensible colour coding by group (e.g. drums red, bass/guitars green or yellow, keys purple, vocals blue, playback white).`;
 
 function parseReply(raw){
   if(raw&&typeof raw==='object')return raw;

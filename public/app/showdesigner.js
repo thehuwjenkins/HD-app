@@ -33,9 +33,10 @@ function sdList() {
     ? `<div class="toolbar">
         <button class="btn" onclick="sdNew('lighting')">New lighting design</button>
         <button class="btn secondary" onclick="sdNew('lighting','starter')">Lighting starter rig</button>
-        <button class="btn" onclick="sdNew('mixer')">New desk setup</button>
-        <button class="btn secondary" onclick="sdNew('mixer','band')">Band, 20 channels</button>
-        <button class="btn secondary" onclick="sdNew('mixer','talk')">Conference, 8 channels</button>
+        <button class="btn" onclick="sdNew('mixer')">New show sheet</button>
+        <button class="btn secondary" onclick="sdNew('mixer','band')">Show sheet: band</button>
+        <button class="btn secondary" onclick="sdNew('mixer','talk')">Show sheet: conference</button>
+        <button class="btn ghost" onclick="sdMixPrint(true)">Print a blank show sheet</button>
       </div>`
     : "";
   return panel(
@@ -45,7 +46,7 @@ function sdList() {
         ? list
             .map((s) =>
               row(
-                `<b>${esc(s.name)}</b><div class="muted">${s.kind === "mixer" ? "Desk setup · " + esc(DESKS[s.desk]?.label || "") + " · " + (s.channels || []).length + " channels" : "Lighting · " + (s.fixtures || []).length + " fixtures · " + (s.scenes || []).length + " looks · " + (s.chases || []).length + " chases"}${s.jobId && sdJobName(s.jobId) ? " · " + esc(sdJobName(s.jobId)) : ""}</div>`,
+                `<b>${esc(s.name)}</b><div class="muted">${s.kind === "mixer" ? "Show sheet · " + esc(DESKS[s.desk]?.label || "") + " · " + (s.channels || []).filter((c) => c.name).length + " inputs named" : "Lighting · " + (s.fixtures || []).length + " fixtures · " + (s.scenes || []).length + " looks · " + (s.chases || []).length + " chases"}${s.jobId && sdJobName(s.jobId) ? " · " + esc(sdJobName(s.jobId)) : ""}</div>`,
                 `<button class="btn small" onclick="sdOpen(${s.id})">Open</button>${sdCanEdit() ? ` <button class="btn small ghost" onclick="sdCopy(${s.id})">Duplicate</button> <button class="btn small danger" onclick="sdDelete(${s.id})">Delete</button>` : ""}`,
               ),
             )
@@ -75,12 +76,12 @@ function sdTouch(d) {
 }
 function sdNew(kind, template) {
   const id = uid();
-  const base = { id, kind, name: kind === "mixer" ? "New desk setup" : "New lighting design", jobId: "", notes: "", updated: new Date().toISOString() };
+  const base = { id, kind, name: kind === "mixer" ? "New show sheet" : "New lighting design", jobId: "", notes: "", updated: new Date().toISOString() };
   let d;
-  if (kind === "mixer") d = { ...base, ...cleanMixer(template === "band" ? SD_BAND : template === "talk" ? SD_TALK : { desk: "SQ5", channels: [], mixes: [] }) };
+  if (kind === "mixer") d = { ...base, venue: "", date: "", engineer: "", ...padSheet(template === "band" ? SD_BAND : template === "talk" ? SD_TALK : { desk: "SQ5" }) };
   else d = { ...base, ...cleanLighting(template === "starter" ? sdStarterRig() : {}) };
-  if (template === "band") d.name = "Band, 20 channels";
-  if (template === "talk") d.name = "Conference, 8 channels";
+  if (template === "band") d.name = "Band show sheet";
+  if (template === "talk") d.name = "Conference show sheet";
   if (template === "starter") d.name = "Starter rig";
   db.shows.push(d);
   save();
@@ -111,7 +112,7 @@ function sdHeader(d, exports) {
   const jobs = [...db.jobs].sort((a, b) => String(b.start || "").localeCompare(String(a.start || ""))).slice(0, 200);
   const ro = sdCanEdit() ? "" : "disabled";
   return `<div class="panel sd-head">
-    <div class="toolbar"><button class="btn small ghost" onclick="sdBack()">← All designs</button><span class="tag">${d.kind === "mixer" ? "Desk setup" : "Lighting"}</span></div>
+    <div class="toolbar"><button class="btn small ghost" onclick="sdBack()">← All designs</button><span class="tag">${d.kind === "mixer" ? "Show sheet" : "Lighting"}</span></div>
     <div class="form">
       <label><span class="muted">Name</span><input class="field" value="${esc(d.name)}" ${ro} onchange="sdField('name',this.value.trim()||'Untitled')"></label>
       <label><span class="muted">Job (optional)</span><select class="field" ${ro} onchange="sdField('jobId',this.value)"><option value="">Not linked to a job</option>${jobs.map((j) => `<option value="${j.id}" ${String(j.id) === String(d.jobId) ? "selected" : ""}>${esc(j.title)}${j.start ? " · " + esc(String(j.start).slice(0, 10)) : ""}</option>`).join("")}</select></label>
@@ -140,8 +141,8 @@ const SD_IDEAS = {
     "Explain how to open this in QLC+ and connect my DMX interface",
   ],
   mixer: [
-    "20 channels for a 5-piece band on an SQ-5, all labelled and colour coded",
-    "Add 4 monitor mixes and a reverb and delay send",
+    "Fill in a 5-piece band: 20 inputs with mics, stands and 48V, monitor outputs, matrix and groups",
+    "Set outputs 1-6 as wedges and 7-8 as reverb and delay sends",
     "Which channels need 48V phantom power?",
     "Explain how to name and colour these channels on the SQ-5",
     "Suggest mics and DIs for each channel",
@@ -153,7 +154,7 @@ function sdAiPanel(d) {
     <p class="hint">Ask a question, or describe what you want and it will build or change this design. Check anything it makes before the show.</p>
     <div class="sd-chat" id="sdChat">${chat.length ? chat.map((m) => `<div class="sd-msg ${m.who}">${esc(m.text).replace(/\n/g, "<br>")}</div>`).join("") : `<div class="sd-ideas">${SD_IDEAS[d.kind].map((t) => `<button class="chip" data-q="${esc(t)}" onclick="$('sdAsk').value=this.dataset.q;$('sdAsk').focus()">${esc(t)}</button>`).join("")}</div>`}
     ${sdBusy ? `<div class="sd-msg ai muted">Thinking…</div>` : ""}</div>
-    <form onsubmit="sdAskAi(event)"><textarea class="field" id="sdAsk" rows="3" placeholder="${d.kind === "mixer" ? "e.g. 20 channels for an SQ-5, labelled for a 5-piece band" : "e.g. Make a red and white chase on the front pars"}" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea>
+    <form onsubmit="sdAskAi(event)"><textarea class="field" id="sdAsk" rows="3" placeholder="${d.kind === "mixer" ? "e.g. 5-piece band with 3 vocals, 6 wedges and a drum fill" : "e.g. Make a red and white chase on the front pars"}" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();this.form.requestSubmit()}"></textarea>
     <div class="toolbar" style="margin-top:8px"><button class="btn" ${sdBusy ? "disabled" : ""}>Ask</button>${sdUndo && sdUndo.id === d.id ? `<button type="button" class="btn ghost" onclick="sdUndoAi()">Undo AI change</button>` : ""}${chat.length ? `<button type="button" class="btn ghost small" onclick="delete sdChats[${d.id}];render()">Clear chat</button>` : ""}</div></form>
   </div>`;
 }
@@ -167,7 +168,7 @@ async function sdAskAi(e) {
   sdBusy = true;
   render();
   try {
-    const design = d.kind === "mixer" ? cleanMixer(d) : cleanLighting(d);
+    const design = d.kind === "mixer" ? sdTrimSheet(d) : cleanLighting(d);
     const res = await fetch("/api/ai/show", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ kind: d.kind, prompt: q, design }) });
     const body = await res.text();
     if (!res.ok) throw Error(body.slice(0, 300));
@@ -175,7 +176,8 @@ async function sdAskAi(e) {
     let note = "";
     if (r.design && sdCanEdit()) {
       sdUndo = JSON.parse(JSON.stringify(d));
-      Object.assign(d, r.design);
+      Object.assign(d, d.kind === "mixer" ? padSheet(r.design) : r.design);
+      delete d.mixes;
       sdTouch(d);
       if (d.kind === "lighting") {
         if (!d.scenes.some((s) => s.id === sdScene)) sdScene = d.scenes[0]?.id ?? null;
@@ -720,99 +722,141 @@ function sdExportPatch() {
   sdDownload(d.name.replace(/[^\w .-]+/g, "") + " patch.csv", sdPatchCsv(d), "text/csv;charset=utf-8", sdLightingFiles(d)[1]);
 }
 
-// ---------- Mixing desk ----------
+// ---------- Mixing desk: show sheet ----------
+// Inputs 1-48, outputs 1-16, matrix 1-6 and groups/buses 1-8, with event details; fill in and print.
+const sdRow = (name, colour, phantom, group, mic, stand) => ({ name, colour, phantom, group, mic, stand, source: "", notes: "" });
 const SD_BAND = {
   desk: "SQ5",
   channels: [
-    ["Kick In", "red", false, "Drums", "Beta 91A"],
-    ["Kick Out", "red", false, "Drums", "D112 / Beta 52"],
-    ["Snare Top", "red", false, "Drums", "SM57"],
-    ["Snare Btm", "red", false, "Drums", "SM57, phase flip"],
-    ["Hi-Hat", "red", true, "Drums", "Small condenser"],
-    ["Tom 1", "red", false, "Drums", "e604"],
-    ["Tom 2", "red", false, "Drums", "e604"],
-    ["Floor Tom", "red", false, "Drums", "e604"],
-    ["OH L", "red", true, "Drums", "Condenser"],
-    ["OH R", "red", true, "Drums", "Condenser"],
-    ["Bass DI", "green", true, "Bass", "Active DI"],
-    ["Gtr 1", "yellow", false, "Guitars", "SM57 on cab"],
-    ["Gtr 2", "yellow", false, "Guitars", "SM57 on cab"],
-    ["Keys L", "purple", true, "Keys", "Active DI"],
-    ["Keys R", "purple", true, "Keys", "Active DI"],
-    ["Lead Vox", "blue", false, "Vocals", "SM58 / Beta 58"],
-    ["BV 1", "blue", false, "Vocals", "SM58"],
-    ["BV 2", "blue", false, "Vocals", "SM58"],
-    ["PB L", "white", false, "Playback", "Laptop / phone"],
-    ["PB R", "white", false, "Playback", "Laptop / phone"],
-  ].map(([name, colour, phantom, group, notes], i) => ({ name, colour, phantom, group, notes, source: "Local " + (i + 1) })),
-  mixes: [
-    { name: "Mon 1 Vox", type: "Aux" },
-    { name: "Mon 2 Gtr", type: "Aux" },
-    { name: "Mon 3 Bass", type: "Aux" },
-    { name: "Mon 4 Drums", type: "Aux" },
-    { name: "Reverb", type: "FX" },
-    { name: "Delay", type: "FX" },
+    sdRow("Kick In", "red", false, "Drums", "Beta 91A", "Inside kick"),
+    sdRow("Kick Out", "red", false, "Drums", "D112 / Beta 52", "Short boom"),
+    sdRow("Snare Top", "red", false, "Drums", "SM57", "Short boom"),
+    sdRow("Snare Btm", "red", false, "Drums", "SM57, phase flip", "Short boom"),
+    sdRow("Hi-Hat", "red", true, "Drums", "Small condenser", "Short boom"),
+    sdRow("Tom 1", "red", false, "Drums", "e604", "Clip"),
+    sdRow("Tom 2", "red", false, "Drums", "e604", "Clip"),
+    sdRow("Floor Tom", "red", false, "Drums", "e604", "Clip"),
+    sdRow("OH L", "red", true, "Drums", "Condenser", "Tall boom"),
+    sdRow("OH R", "red", true, "Drums", "Condenser", "Tall boom"),
+    sdRow("Bass DI", "green", true, "Bass", "Active DI", ""),
+    sdRow("Gtr 1", "yellow", false, "Guitars", "SM57", "Short boom"),
+    sdRow("Gtr 2", "yellow", false, "Guitars", "SM57", "Short boom"),
+    sdRow("Keys L", "purple", true, "Keys", "Active DI", ""),
+    sdRow("Keys R", "purple", true, "Keys", "Active DI", ""),
+    sdRow("Lead Vox", "blue", false, "Vocals", "SM58 / Beta 58", "Tall boom"),
+    sdRow("BV 1", "blue", false, "Vocals", "SM58", "Tall boom"),
+    sdRow("BV 2", "blue", false, "Vocals", "SM58", "Tall boom"),
+    sdRow("PB L", "white", false, "Playback", "DI", ""),
+    sdRow("PB R", "white", false, "Playback", "DI", ""),
   ],
+  outputs: [
+    { name: "Mon 1 Vox", feeds: "Wedge DS centre" },
+    { name: "Mon 2 Gtr", feeds: "Wedge SL" },
+    { name: "Mon 3 Bass", feeds: "Wedge SR" },
+    { name: "Mon 4 Keys", feeds: "Wedge US L" },
+    { name: "Mon 5 Drums", feeds: "Drum fill" },
+    { name: "Reverb", feeds: "FX 1" },
+    { name: "Delay", feeds: "FX 2" },
+  ],
+  matrices: [{ name: "Main L", feeds: "PA left" }, { name: "Main R", feeds: "PA right" }, { name: "Subs", feeds: "Subs" }, { name: "Fills", feeds: "Front fills" }],
+  groups: [{ name: "Drums", feeds: "Ch 1-10" }, { name: "Vocals", feeds: "Ch 16-18" }, { name: "Band", feeds: "Ch 11-15" }],
 };
 const SD_TALK = {
   desk: "SQ5",
   channels: [
-    ["Lectern", "blue", true, "Speech", "Gooseneck condenser"],
-    ["Radio HH 1", "blue", false, "Speech", "Handheld"],
-    ["Radio HH 2", "blue", false, "Speech", "Handheld"],
-    ["Lav 1", "cyan", false, "Speech", "Lapel"],
-    ["Lav 2", "cyan", false, "Speech", "Lapel"],
-    ["Panel", "cyan", false, "Speech", "Table mic"],
-    ["Laptop L", "white", false, "Playback", "DI"],
-    ["Laptop R", "white", false, "Playback", "DI"],
-  ].map(([name, colour, phantom, group, notes], i) => ({ name, colour, phantom, group, notes, source: "Local " + (i + 1) })),
-  mixes: [{ name: "Stage foldback", type: "Aux" }, { name: "Record feed", type: "Aux" }],
+    sdRow("Lectern", "blue", true, "Speech", "Gooseneck condenser", "Lectern"),
+    sdRow("Radio HH 1", "blue", false, "Speech", "Radio handheld", ""),
+    sdRow("Radio HH 2", "blue", false, "Speech", "Radio handheld", ""),
+    sdRow("Lav 1", "cyan", false, "Speech", "Radio lapel", ""),
+    sdRow("Lav 2", "cyan", false, "Speech", "Radio lapel", ""),
+    sdRow("Panel", "cyan", false, "Speech", "Table mic", "Desk stand"),
+    sdRow("Laptop L", "white", false, "Playback", "DI", ""),
+    sdRow("Laptop R", "white", false, "Playback", "DI", ""),
+  ],
+  outputs: [{ name: "Foldback", feeds: "Stage wedge" }, { name: "Record", feeds: "Recorder / stream" }],
+  matrices: [{ name: "Main", feeds: "PA" }, { name: "Delays", feeds: "Rear speakers" }],
+  groups: [{ name: "Speech", feeds: "Ch 1-6" }],
 };
+const SD_SECTIONS = [
+  ["outputs", "Outputs", "Feeds", "e.g. Wedge DS centre, IEM drums, Reverb"],
+  ["matrices", "Matrix", "Feeds", "e.g. Delay towers, Front fills, Record"],
+  ["groups", "Groups / buses", "Contains", "e.g. Drums 1-10"],
+];
+// Older desk setups: sort their single "mixes" list into the sections (saved on the next change).
+function sdMixerReady(d) {
+  if (!Array.isArray(d.outputs) || !Array.isArray(d.matrices) || !Array.isArray(d.groups)) {
+    Object.assign(d, cleanMixer(d));
+    delete d.mixes;
+  }
+  return d;
+}
+const sdBlank = (x) => !Object.entries(x).some(([k, v]) => (k === "colour" ? v !== "off" : v === true || (typeof v === "string" && v.trim())));
+// The sheet without its empty rows (sent to the AI helper).
+function sdTrimSheet(d) {
+  const m = cleanMixer(d);
+  for (const k of ["channels", "outputs", "matrices", "groups"]) {
+    const last = m[k].map(sdBlank).lastIndexOf(false);
+    m[k] = m[k].slice(0, last + 1);
+  }
+  return m;
+}
 function sdMixerPage(d) {
+  sdMixerReady(d);
   const desk = DESKS[d.desk] || DESKS.SQ5,
     ro = sdCanEdit() ? "" : "disabled";
-  const exports = `<button class="btn" onclick="sdMixCsv()" ${d.channels.length ? "" : "disabled"}>Channel list (CSV)</button>
-    <button class="btn secondary" onclick="sdMixPrint()" ${d.channels.length ? "" : "disabled"}>Print channel sheet</button>
-    ${desk.scene ? `<button class="btn secondary" onclick="sdMixScene()" ${d.channels.length ? "" : "disabled"}>${esc(desk.label)} scene (.scn)</button>` : ""}
-    <span class="hint">${desk.scene ? "Load the scene with X32-Edit / M32-Edit, or from USB on the desk. It sets names, colours, sources and 48V; gains start at 0 dB." : `${esc(desk.label)} show files are in the maker's own closed format, so HQ can't write one directly. Use the printed channel sheet (also saved to Drive) to name and colour the channels on the desk or in its editor app, then save the show on the desk.`}</span>`;
-  const strips = `<div class="sd-strips">${d.channels.map((c, i) => `<div class="sd-strip" style="--c:${DESK_COLOURS[c.colour][1]}" title="${esc(c.source + (c.notes ? " · " + c.notes : ""))}"><div class="n">${i + 1}</div><div class="name">${esc(c.name || "—")}</div>${c.phantom ? '<div class="p48">48V</div>' : ""}</div>`).join("")}</div>`;
+  const job = db.jobs.find((j) => String(j.id) === String(d.jobId));
+  const exports = `<button class="btn" onclick="sdMixPrint()">Print show sheet</button>
+    <button class="btn secondary" onclick="sdMixPrint(true)">Print blank sheet</button>
+    <button class="btn secondary" onclick="sdMixCsv()">Spreadsheet (CSV)</button>
+    ${desk.scene ? `<button class="btn secondary" onclick="sdMixScene()">${esc(desk.label)} scene (.scn)</button>` : ""}
+    <span class="hint">${desk.scene ? "The scene sets names, colours, sources, 48V, mix bus and matrix names on the desk (load it with X32-Edit / M32-Edit or from USB); gains start at 0 dB." : `${esc(desk.label)} show files are in the maker's own closed format, so HQ can't write one. Print this sheet (it's saved to Drive too) and set the desk up from it, then save the show on the desk.`}</span>`;
+  const info = `<div class="sd-info">
+    <label><span class="muted">Venue</span><input class="field" value="${esc(d.venue || "")}" placeholder="${esc(job?.venue || "")}" ${ro} onchange="sdField('venue',this.value.trim())"></label>
+    <label><span class="muted">Date</span><input class="field" type="date" value="${esc(d.date || "")}" ${ro} onchange="sdField('date',this.value)"></label>
+    <label><span class="muted">Engineer</span><input class="field" value="${esc(d.engineer || "")}" ${ro} onchange="sdField('engineer',this.value.trim())"></label>
+    <label><span class="muted">Desk</span><select class="field" ${ro} onchange="sdDesk(this.value)">${Object.entries(DESKS).map(([k, x]) => `<option value="${k}" ${k === d.desk ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
+  </div>`;
+  const strips = `<div class="sd-strips">${d.channels.map((c, i) => `<div class="sd-strip" style="--c:${DESK_COLOURS[c.colour][1]}" title="${esc([c.mic, c.source, c.notes].filter(Boolean).join(" · "))}"><div class="n">${i + 1}</div><div class="name">${esc(c.name || "—")}</div>${c.phantom ? '<div class="p48">48V</div>' : ""}</div>`).join("")}</div>`;
   const colourOpts = (sel) => Object.entries(DESK_COLOURS).map(([k, [l]]) => `<option value="${k}" ${k === sel ? "selected" : ""}>${l}</option>`).join("");
-  const table = d.channels.length
-    ? `<div class="tablewrap"><table class="sd-table"><thead><tr><th>Ch</th><th>Name</th><th>Source</th><th>Colour</th><th>48V</th><th>Group</th><th>Notes (mic / DI)</th><th></th></tr></thead><tbody>
-      ${d.channels
-        .map(
-          (c, i) => `<tr><td><span class="sd-dot" style="background:${DESK_COLOURS[c.colour][1]}"></span>${i + 1}</td>
-        <td><input class="field" maxlength="24" value="${esc(c.name)}" ${ro} onchange="sdCh(${i},'name',this.value)"></td>
-        <td><input class="field" value="${esc(c.source)}" ${ro} onchange="sdCh(${i},'source',this.value)"></td>
-        <td><select class="field" ${ro} onchange="sdCh(${i},'colour',this.value)">${colourOpts(c.colour)}</select></td>
-        <td><input type="checkbox" class="check" ${c.phantom ? "checked" : ""} ${ro} onchange="sdCh(${i},'phantom',this.checked)" aria-label="48V phantom power"></td>
-        <td><input class="field" value="${esc(c.group)}" ${ro} onchange="sdCh(${i},'group',this.value)"></td>
-        <td><input class="field" value="${esc(c.notes)}" ${ro} onchange="sdCh(${i},'notes',this.value)"></td>
-        <td>${sdCanEdit() ? `<button class="btn small ghost" onclick="sdChMove(${i},-1)" aria-label="Move up">↑</button><button class="btn small ghost" onclick="sdChMove(${i},1)" aria-label="Move down">↓</button><button class="btn small danger" onclick="sdChDelete(${i})" aria-label="Remove channel">×</button>` : ""}</td></tr>`,
-        )
-        .join("")}</tbody></table></div>`
-    : `<div class="empty">No channels yet. Set how many you need, or ask the AI helper.</div>`;
-  const mixes = `<h3>Mixes (monitors, FX, groups)</h3>${
-    d.mixes.length
-      ? `<div class="tablewrap"><table class="sd-table"><thead><tr><th>#</th><th>Name</th><th>Type</th><th>Notes</th><th></th></tr></thead><tbody>${d.mixes
-          .map(
-            (m, i) => `<tr><td>${i + 1}</td><td><input class="field" maxlength="24" value="${esc(m.name)}" ${ro} onchange="sdMix(${i},'name',this.value)"></td>
-        <td><select class="field" ${ro} onchange="sdMix(${i},'type',this.value)">${MIX_TYPES.map((t) => `<option ${t === m.type ? "selected" : ""}>${t}</option>`).join("")}</select></td>
-        <td><input class="field" value="${esc(m.notes)}" ${ro} onchange="sdMix(${i},'notes',this.value)"></td>
-        <td>${sdCanEdit() ? `<button class="btn small danger" onclick="sdMixDelete(${i})" aria-label="Remove mix">×</button>` : ""}</td></tr>`,
-          )
-          .join("")}</tbody></table></div>`
-      : '<p class="muted">No mixes yet.</p>'
-  }${sdCanEdit() ? `<div class="toolbar" style="margin-top:10px"><button class="btn small secondary" onclick="sdMixAdd()">+ Add mix</button></div>` : ""}`;
+  const inp = (i, k, v, w = "") => `<input class="field${w}" value="${esc(v)}" ${ro} onchange="sdCh(${i},'${k}',this.value)">`;
+  const count = (key, n, max) => (sdCanEdit() ? `<span class="sd-count"><input class="field sd-num-in" type="number" min="0" max="${max}" value="${n}" id="sdCount_${key}" aria-label="How many"><button class="btn small ghost" onclick="sdSlotCount('${key}',${max})">Set</button></span>` : "");
+  const inputs = `<div class="sd-sec-head"><h2>Inputs 1–${d.channels.length}</h2>${count("channels", d.channels.length, desk.inputs)}</div>
+    <div class="tablewrap"><table class="sd-table sd-sheet"><thead><tr><th>Ch</th><th>Name</th><th>Mic / DI</th><th>Stand</th><th>48V</th><th>Source / stagebox</th><th>Colour</th><th>Group</th><th>Notes</th>${sdCanEdit() ? "<th></th>" : ""}</tr></thead><tbody>
+    ${d.channels
+      .map(
+        (c, i) => `<tr><td><span class="sd-dot" style="background:${DESK_COLOURS[c.colour][1]}"></span>${i + 1}</td>
+      <td>${inp(i, "name", c.name)}</td><td>${inp(i, "mic", c.mic)}</td><td>${inp(i, "stand", c.stand)}</td>
+      <td><input type="checkbox" class="check" ${c.phantom ? "checked" : ""} ${ro} onchange="sdCh(${i},'phantom',this.checked)" aria-label="48V on channel ${i + 1}"></td>
+      <td>${inp(i, "source", c.source)}</td>
+      <td><select class="field" ${ro} onchange="sdCh(${i},'colour',this.value)">${colourOpts(c.colour)}</select></td>
+      <td>${inp(i, "group", c.group)}</td><td>${inp(i, "notes", c.notes)}</td>
+      ${sdCanEdit() ? `<td class="sd-acts"><button class="btn small ghost" onclick="sdChMove(${i},-1)" aria-label="Move up">↑</button><button class="btn small ghost" onclick="sdChMove(${i},1)" aria-label="Move down">↓</button><button class="btn small ghost" onclick="sdChClear(${i})" aria-label="Clear channel ${i + 1}">Clear</button></td>` : ""}</tr>`,
+      )
+      .join("")}</tbody></table></div>`;
+  const slots = SD_SECTIONS.map(
+    ([key, title, col, ph]) => `<div class="panel sd-slots"><div class="sd-sec-head"><h2>${title} 1–${d[key].length}</h2>${count(key, d[key].length, SHEET_MAX[key])}</div>
+      <table class="sd-table sd-sheet"><thead><tr><th>#</th><th>Name</th><th>${col}</th><th>Notes</th></tr></thead><tbody>
+      ${d[key].map((x, i) => `<tr><td>${i + 1}</td><td><input class="field" value="${esc(x.name)}" ${ro} onchange="sdSlot('${key}',${i},'name',this.value)"></td><td><input class="field" value="${esc(x.feeds)}" placeholder="${i === 0 ? esc(ph) : ""}" ${ro} onchange="sdSlot('${key}',${i},'feeds',this.value)"></td><td><input class="field" value="${esc(x.notes)}" ${ro} onchange="sdSlot('${key}',${i},'notes',this.value)"></td></tr>`).join("")}
+      </tbody></table></div>`,
+  ).join("");
   return (
     sdHeader(d, exports) +
-    `<div class="sd-grid"><div class="panel"><h2>Desk view</h2>
-      <div class="toolbar"><label><span class="muted">Desk </span><select class="field sd-inline" ${ro} onchange="sdField('desk',this.value)">${Object.entries(DESKS).map(([k, x]) => `<option value="${k}" ${k === d.desk ? "selected" : ""}>${esc(x.label)}</option>`).join("")}</select></label>
-      ${sdCanEdit() ? `<label><span class="muted">Channels </span><input class="field sd-num-in sd-inline" id="sdChCount" type="number" min="0" max="${desk.inputs}" value="${d.channels.length}"></label><button class="btn small secondary" onclick="sdChCount()">Set</button>` : ""}
-      <span class="muted">${d.channels.length} of ${desk.inputs} inputs · ${d.channels.filter((c) => c.phantom).length} on 48V</span></div>
+    `<div class="sd-grid"><div class="panel"><h2>Show details</h2>${info}
+      <div class="toolbar"><span class="muted">${d.channels.filter((c) => c.name).length} of ${d.channels.length} inputs named · ${d.channels.filter((c) => c.phantom).length} on 48V · ${desk.inputs} inputs on the ${esc(desk.label)}</span></div>
       ${strips}</div>${sdAiPanel(d)}</div>
-    <div class="panel"><h2>Channel list</h2>${table}${mixes}</div>`
+    <div class="panel">${inputs}</div>
+    <div class="sd-slot-grid">${slots}</div>`
   );
+}
+function sdDesk(k) {
+  const d = sdDesign();
+  if (!d || !DESKS[k]) return;
+  const max = DESKS[k].inputs;
+  if (d.channels.length > max && d.channels.slice(max).some((c) => !sdBlank(c)) && !confirm(`The ${DESKS[k].label} has ${max} inputs. Remove channels ${max + 1}–${d.channels.length}?`)) return render();
+  d.desk = k;
+  d.channels = d.channels.slice(0, max);
+  sdTouch(d);
+  render();
 }
 function sdCh(i, k, v) {
   const d = sdDesign();
@@ -830,68 +874,71 @@ function sdChMove(i, dir) {
   sdTouch(d);
   render();
 }
-function sdChDelete(i) {
+function sdChClear(i) {
   const d = sdDesign();
-  d.channels.splice(i, 1);
+  if (!d?.channels[i]) return;
+  d.channels[i] = padSheet({ desk: d.desk, channels: [] }).channels[0];
   sdTouch(d);
   render();
 }
-function sdChCount() {
-  const d = sdDesign(),
-    n = Math.min(DESKS[d.desk].inputs, Math.max(0, Math.round(+$("sdChCount").value || 0)));
-  if (n < d.channels.length && d.channels.slice(n).some((c) => c.name) && !confirm(`Remove channels ${n + 1}–${d.channels.length}?`)) return;
-  while (d.channels.length < n) d.channels.push({ name: "Ch " + (d.channels.length + 1), source: "Local " + (d.channels.length + 1), colour: "off", phantom: false, group: "", notes: "" });
-  d.channels.length = n;
-  sdTouch(d);
-  render();
-}
-function sdMix(i, k, v) {
+function sdSlot(key, i, k, v) {
   const d = sdDesign();
-  if (!d?.mixes[i]) return;
-  d.mixes[i][k] = v;
+  if (!d?.[key]?.[i]) return;
+  d[key][i][k] = String(v).trim();
   Object.assign(d, cleanMixer(d));
   sdTouch(d);
   render();
 }
-function sdMixAdd() {
-  const d = sdDesign();
-  d.mixes.push({ name: "Mix " + (d.mixes.length + 1), type: "Aux", notes: "" });
-  sdTouch(d);
-  render();
-}
-function sdMixDelete(i) {
-  const d = sdDesign();
-  d.mixes.splice(i, 1);
+// Set how many rows a section has (inputs up to the desk's limit).
+function sdSlotCount(key, max) {
+  const d = sdDesign(),
+    n = Math.min(max, Math.max(0, Math.round(+$("sdCount_" + key).value || 0))),
+    rows = d[key];
+  if (n < rows.length && rows.slice(n).some((x) => !sdBlank(x)) && !confirm(`Remove rows ${n + 1}–${rows.length}? Some have details filled in.`)) return;
+  const blank = key === "channels" ? padSheet({ desk: d.desk, channels: [] }).channels[0] : { name: "", feeds: "", notes: "" };
+  while (rows.length < n) rows.push({ ...blank });
+  rows.length = n;
   sdTouch(d);
   render();
 }
 function sdMixCsv() {
   const d = sdDesign();
-  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " channel list.csv", mixerCsv(d), "text/csv;charset=utf-8", sdMixerFiles(d)[0]);
+  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " show sheet.csv", mixerCsv(d), "text/csv;charset=utf-8", sdMixerFiles(d)[0]);
 }
 function sdMixScene() {
   const d = sdDesign(),
     f = x32Scene(d);
   sdDownload(f.name, f.text, "text/plain", sdMixerFiles(d).find((x) => x.as === "raw"));
 }
-function sdMixPrint() {
-  const d = sdDesign(),
+// Print the sheet (or a blank one to fill in by hand). Opens a print window.
+function sdMixPrint(blank) {
+  const d = sdDesign() || sdBlankSheet(),
     w = window.open("", "_blank");
-  if (!w) return alert("Allow pop-ups to print the channel sheet.");
-  sdDriveQuiet(sdMixerFiles(d)[1]);
-  w.document.write(sdMixSheetHtml(d).replace("</body>", "<script>print()<\/script></body>"));
+  if (!w) return alert("Allow pop-ups to print the show sheet.");
+  if (!blank && sdDesign()) sdDriveQuiet(sdMixerFiles(d)[1]);
+  w.document.write(sdMixSheetHtml(d, blank).replace("</body>", "<script>print()<\/script></body>"));
   w.document.close();
 }
-const SD_SHEET_CSS = `body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{margin:0 0 4px;font-size:22px}h2{font-size:16px;margin:18px 0 6px}p{margin:0 0 14px;color:#555}
-  table{border-collapse:collapse;width:100%;font-size:13px;margin-bottom:18px}th,td{border:1px solid #bbb;padding:5px 7px;text-align:left;vertical-align:top}th{background:#eee}
-  .sw{display:inline-block;width:12px;height:12px;border-radius:3px;border:1px solid #999;vertical-align:-2px;margin-right:5px}`;
-function sdMixSheetHtml(d) {
-  const job = sdJobName(d.jobId);
-  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>${SD_SHEET_CSS}</style></head><body>
-    <h1>${esc(d.name)}</h1><p>${esc(DESKS[d.desk]?.label || "")}${job ? " · " + esc(job) : ""} · ${d.channels.length} channels</p>
-    <table><tr><th>Ch</th><th>Name</th><th>Source</th><th>Colour</th><th>48V</th><th>Group</th><th>Mic / DI / notes</th></tr>
-    ${d.channels.map((c, i) => `<tr><td>${i + 1}</td><td><b>${esc(c.name)}</b></td><td>${esc(c.source)}</td><td><span class="sw" style="background:${DESK_COLOURS[c.colour][1]}"></span>${DESK_COLOURS[c.colour][0]}</td><td>${c.phantom ? "48V" : ""}</td><td>${esc(c.group)}</td><td>${esc(c.notes)}</td></tr>`).join("")}</table>
-    ${d.mixes.length ? `<table><tr><th>Mix</th><th>Name</th><th>Type</th><th>Notes</th></tr>${d.mixes.map((m, i) => `<tr><td>${i + 1}</td><td><b>${esc(m.name)}</b></td><td>${m.type}</td><td>${esc(m.notes)}</td></tr>`).join("")}</table>` : ""}
+const sdBlankSheet = () => ({ name: "Show sheet", desk: "SQ5", ...padSheet({ desk: "SQ5" }) });
+const SD_SHEET_CSS = `body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{margin:0 0 4px;font-size:22px}h2{font-size:15px;margin:16px 0 6px}p{margin:0 0 12px;color:#555}
+  table{border-collapse:collapse;width:100%;font-size:12px;margin-bottom:14px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#e8e8e8}
+  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #999;vertical-align:-2px;margin-right:4px}`;
+const SD_PRINT_CSS = `@page{size:A4 landscape;margin:10mm}body{margin:0}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;font-size:13px;margin:6px 0 10px}.meta div{border-bottom:1px solid #999;padding:3px 0;min-height:18px}.meta b{color:#555;font-weight:normal;margin-right:6px}
+  .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.blank td{height:19px}td.n{width:26px;text-align:center;font-weight:bold}tr{page-break-inside:avoid}h2{page-break-after:avoid}`;
+function sdMixSheetHtml(d, blank) {
+  d = { ...d, ...cleanMixer(d) };
+  const job = db.jobs.find((j) => String(j.id) === String(d.jobId));
+  const v = (x) => (blank ? "" : esc(x));
+  const fmtDate = (s) => (s ? new Date(s + "T12:00:00").toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", year: "numeric" }) : "");
+  const date = d.date || String(job?.start || "").slice(0, 10);
+  const meta = [["Show", blank ? "" : d.name], ["Venue", blank ? "" : d.venue || job?.venue || ""], ["Date", blank ? "" : fmtDate(date)], ["Engineer", blank ? "" : d.engineer || ""], ["Desk", blank ? "" : DESKS[d.desk]?.label || ""], ["Job", blank ? "" : job?.title || ""], ["Inputs", blank ? "" : d.channels.filter((c) => c.name).length + " used"], ["48V", blank ? "" : d.channels.filter((c) => c.phantom).length + " channels"]];
+  const slotTable = (key, title, col) => `<div><h2>${title}</h2><table class="${blank ? "blank" : ""}"><tr><th>#</th><th>Name</th><th>${col}</th><th>Notes</th></tr>${d[key].map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${v(x.name)}</b></td><td>${v(x.feeds)}</td><td>${v(x.notes)}</td></tr>`).join("")}</table></div>`;
+  return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(blank ? "Show sheet" : d.name)}</title><style>${SD_SHEET_CSS}${SD_PRINT_CSS}</style></head><body>
+    <h1>${blank ? "Show sheet" : esc(d.name)}</h1>
+    <div class="meta">${meta.map(([k, x]) => `<div><b>${k}</b>${esc(x)}</div>`).join("")}</div>
+    <h2>Inputs</h2><table class="${blank ? "blank" : ""}"><tr><th>Ch</th><th>Name</th><th>Mic / DI</th><th>Stand</th><th>48V</th><th>Source</th><th>Colour</th><th>Group</th><th>Notes</th></tr>
+    ${d.channels.map((c, i) => `<tr><td class="n">${i + 1}</td><td><b>${v(c.name)}</b></td><td>${v(c.mic)}</td><td>${v(c.stand)}</td><td>${!blank && c.phantom ? "48V" : ""}</td><td>${v(c.source)}</td><td>${!blank && c.colour !== "off" ? `<span class="sw" style="background:${DESK_COLOURS[c.colour][1]}"></span>${DESK_COLOURS[c.colour][0]}` : ""}</td><td>${v(c.group)}</td><td>${v(c.notes)}</td></tr>`).join("")}</table>
+    <div class="three">${SD_SECTIONS.map(([key, title, col]) => slotTable(key, title, col)).join("")}</div>
     </body></html>`;
 }
 // Lighting plan as a document: the patch, what each look does, and each chase's steps.
@@ -932,8 +979,8 @@ function sdLightingFiles(d) {
 function sdMixerFiles(d) {
   const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Desk";
   const out = [
-    { sub: "Show files", name: n + " · channel list", as: "sheet", csv: mixerCsv(d) },
-    { sub: "Show files", name: n + " · channel sheet", as: "doc", html: sdMixSheetHtml(d) },
+    { sub: "Show files", name: n + " · show sheet (spreadsheet)", as: "sheet", csv: mixerCsv(d) },
+    { sub: "Show files", name: n + " · show sheet", as: "doc", html: sdMixSheetHtml(d) },
   ];
   if (DESKS[d.desk]?.scene) out.push({ sub: "Show files", name: x32Scene(d).name, as: "raw", text: x32Scene(d).text });
   return out;
@@ -978,7 +1025,7 @@ async function sdDriveQuiet(file) {
     const res = await r.json();
     if (res.folderLink && !driveFolders[t.ref]) {
       driveFolders[t.ref] = res.folderLink;
-      if ($("sdStage") || $("sdChCount")) render();
+      if ($("sdStage") || document.querySelector(".sd-strips")) render();
     }
     toast("Saved to Google Drive: " + file.name);
   } catch (e) {

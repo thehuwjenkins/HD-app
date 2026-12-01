@@ -879,3 +879,16 @@ body { background: var(--bg); }
 .sd-dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 6px; }
 @media (max-width: 1100px) { .sd-grid { grid-template-columns: 1fr; } .sd-ai { position: static; } }
 @media (max-width: 820px) { .sd-add { grid-template-columns: 1fr 1fr; } .sd-add .btn { grid-column: 1 / -1; } }
+.sd-info { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-bottom: 12px; }
+.sd-info label > .muted { display: block; margin-bottom: 5px; }
+.sd-sec-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; margin-bottom: 8px; }
+.sd-sec-head h2 { margin: 0; }
+.sd-count { display: inline-flex; gap: 6px; align-items: center; }
+.sd-count .sd-num-in { width: 70px; }
+.sd-sheet td { padding: 3px 4px; }
+.sd-sheet .field { padding: 5px 7px; font-size: 13px; min-width: 70px; }
+.sd-sheet td:first-child { white-space: nowrap; font-weight: 700; }
+.sd-acts { white-space: nowrap; }
+.sd-slot-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--gap); }
+.sd-slots .sd-sheet .field { min-width: 0; }
+@media (max-width: 1100px) { .sd-slot-grid { grid-template-columns: 1fr; } .sd-info { grid-template-columns: 1fr 1fr; } }

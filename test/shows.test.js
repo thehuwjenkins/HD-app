@@ -6,7 +6,7 @@ import {COLLECTIONS, applyChanges, loadState} from '../src/store.js';
 import {whoIs, visibleState, prepareChanges} from '../src/roles.js';
 import {migrate} from '../src/migrate.js';
 import worker from '../src/worker.js';
-import {cleanLighting, cleanMixer, channelValue, fixtureValues, patchProblems, nextAddress, qlcWorkspace, mixerCsv, x32Scene} from '../public/app/showfile.js';
+import {cleanLighting, cleanMixer, padSheet, channelValue, fixtureValues, patchProblems, nextAddress, qlcWorkspace, mixerCsv, x32Scene} from '../public/app/showfile.js';
 
 const rig = {
   name: 'Beach <Fest> & co',
@@ -89,21 +89,36 @@ test('lighting: QLC+ workspace has fixtures, scenes, chasers and buttons', () =>
     assert.equal((x.match(new RegExp('<' + tag + '(>| [^>]*[^/]>)', 'g')) || []).length, (x.match(new RegExp('</' + tag + '>', 'g')) || []).length, tag);
 });
 
-const band = {name: 'Band', desk: 'X32', channels: [{name: 'Kick In', colour: 'red', source: 'Local 1'}, {name: 'OH L', colour: 'red', phantom: true, source: 'Local 9', notes: 'Condenser, "small"'}, {name: '=SUM(A1)', colour: 'pink'}], mixes: [{name: 'Mon 1', type: 'Aux'}, {name: 'Verb', type: 'FX'}]};
+const band = {name: 'Band', desk: 'X32', channels: [{name: 'Kick In', colour: 'red', source: 'Local 1', mic: 'Beta 91A'}, {name: 'OH L', colour: 'red', phantom: true, source: 'Local 9', notes: 'Condenser, "small"'}, {name: '=SUM(A1)', colour: 'pink'}], outputs: [{name: 'Mon 1', feeds: 'Wedge DS'}, {name: 'Verb', feeds: 'FX 1'}], matrices: [{name: 'Delays', feeds: 'Towers'}], groups: [{name: 'Drums', feeds: 'Ch 1-10'}]};
 
 test('mixer: cleaning keeps the desk\'s input limit and known colours', () => {
   const d = cleanMixer(band);
   assert.equal(d.channels[2].colour, 'off');
-  assert.equal(d.channels[2].source, 'Local 3');
+  assert.equal(d.channels[2].source, '');
   assert.equal(cleanMixer({desk: 'QU16', channels: Array.from({length: 40}, () => ({name: 'x'}))}).channels.length, 16);
   assert.equal(cleanMixer({desk: 'nope'}).desk, 'SQ5');
+  // Older setups with one "mixes" list are sorted into outputs, matrix and groups.
+  const old = cleanMixer({desk: 'SQ5', mixes: [{name: 'Mon 1', type: 'Aux'}, {name: 'Verb', type: 'FX'}, {name: 'Delays', type: 'Matrix'}, {name: 'Drums', type: 'Group'}]});
+  assert.deepEqual([old.outputs.map((x) => x.name), old.outputs[1].feeds, old.matrices[0].name, old.groups[0].name], [['Mon 1', 'Verb'], 'FX send', 'Delays', 'Drums']);
 });
 
-test('mixer: CSV channel list, safe for spreadsheets', () => {
+test('mixer: a show sheet pads to 48 inputs, 16 outputs, 6 matrix and 8 groups', () => {
+  const p = padSheet(band);
+  assert.deepEqual([p.channels.length, p.outputs.length, p.matrices.length, p.groups.length], [32, 16, 6, 8], 'the X32 has 32 inputs');
+  const q = padSheet({...band, desk: 'SQ5'});
+  assert.equal(q.channels.length, 48);
+  assert.equal(q.channels[0].name, 'Kick In');
+  assert.equal(q.channels[47].name, '');
+  assert.equal(padSheet({desk: 'QU16'}).channels.length, 16);
+});
+
+test('mixer: CSV show sheet, safe for spreadsheets', () => {
   const csv = mixerCsv(band);
-  assert.match(csv, /^Ch,Name,Source,Colour,48V,Group,Notes\r\n1,Kick In,Local 1,Red,,,\r\n2,OH L,Local 9,Red,Yes,,"Condenser, ""small"""\r\n/);
+  assert.match(csv, /^Ch,Name,Mic \/ DI,Stand,48V,Source,Colour,Group,Notes\r\n1,Kick In,Beta 91A,,,Local 1,Red,,\r\n2,OH L,,,Yes,Local 9,Red,,"Condenser, ""small"""\r\n/);
   assert.match(csv, /3,"'=SUM\(A1\)"/);
-  assert.match(csv, /Mix,Name,Type/);
+  assert.match(csv, /\r\nOutput,Name,Feeds,Notes\r\n1,Mon 1,Wedge DS,\r\n2,Verb,FX 1,/);
+  assert.match(csv, /\r\nMatrix,Name,Feeds,Notes\r\n1,Delays,Towers,/);
+  assert.match(csv, /\r\nGroup \/ bus,Name,Contains,Notes\r\n1,Drums,Ch 1-10,/);
 });
 
 test('mixer: X32 scene sets names, colours, sources and 48V', () => {
@@ -115,7 +130,8 @@ test('mixer: X32 scene sets names, colours, sources and 48V', () => {
   assert.ok(lines.includes('/ch/02/config "OH L" 1 RD 9'));
   assert.ok(lines.includes('/headamp/001 +0.0 ON'));
   assert.ok(lines.includes('/bus/01/config "Mon 1" 1 OFF'));
-  assert.equal(lines.filter((l) => l.startsWith('/bus/')).length, 1, 'only aux mixes become buses');
+  assert.ok(lines.includes('/bus/02/config "Verb" 1 OFF'));
+  assert.ok(lines.includes('/mtx/01/config "Delays" 1 OFF'));
 });
 
 // ---- AI helper, through the worker ----
@@ -136,7 +152,7 @@ async function env(extra = {}) {
 
 test('AI helper: builds a desk setup from a description, cleaned before it is returned', async () => {
   const seen = [];
-  const answer = {reply: 'Here are 2 channels.', design: {channels: [{name: 'Kick', colour: 'red', phantom: 'yes'}, {name: 'Vox', colour: 'blue'}], mixes: []}};
+  const answer = {reply: 'Here are 2 channels.', design: {channels: [{name: 'Kick', colour: 'red', phantom: 'yes'}, {name: 'Vox', colour: 'blue'}], outputs: [{name: 'Mon 1', feeds: 'Wedge'}]}};
   const e = await env({AI: {run: async (model, input) => { seen.push({model, input}); return {response: 'Sure!\n```json\n' + JSON.stringify(answer) + '\n```'}; }}});
   const r = await call(e, 'huw@example.com', {kind: 'mixer', prompt: '2 channels for an SQ-5', design: {desk: 'SQ5', channels: []}});
   assert.equal(r.status, 200, await r.clone().text());
@@ -144,6 +160,8 @@ test('AI helper: builds a desk setup from a description, cleaned before it is re
   assert.equal(out.reply, 'Here are 2 channels.');
   assert.equal(out.design.desk, 'SQ5', 'keeps the chosen desk');
   assert.deepEqual(out.design.channels.map((c) => [c.name, c.colour, c.phantom]), [['Kick', 'red', false], ['Vox', 'blue', false]]);
+  assert.equal(out.design.outputs[0].feeds, 'Wedge');
+  assert.match(seen[0].input.messages[0].content, /matrices/);
   assert.equal(seen[0].model, '@cf/meta/llama-3.3-70b-instruct-fp8-fast');
   assert.match(seen[0].input.messages[0].content, /SQ5/);
   assert.match(seen[0].input.messages[1].content, /2 channels for an SQ-5/);
