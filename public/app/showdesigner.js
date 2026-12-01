@@ -245,6 +245,7 @@ function sdLightingPage(d) {
   const problems = patchProblems(d.fixtures || []);
   const exports = `<button class="btn" onclick="sdExportQlc()" ${d.fixtures.length ? "" : "disabled"}>Download QLC+ file (.qxw)</button>
     <button class="btn secondary" onclick="sdExportPatch()" ${d.fixtures.length ? "" : "disabled"}>Patch list (CSV)</button>
+    <button class="btn secondary" onclick="sdLightPrint()" ${d.fixtures.length ? "" : "disabled"}>Print lighting plan</button>
     <span class="hint">Opens in QLC+ 4.12 or later. Each light is patched as a Generic fixture with the right number of channels; you can swap in the exact fixture model in QLC+'s Fixture manager at the same address.</span>`;
   const tabs = [["rig", `Rig (${d.fixtures.length})`], ["looks", `Looks (${d.scenes.length})`], ["chases", `Chases (${d.chases.length})`]];
   return (
@@ -715,11 +716,19 @@ function sdExportQlc() {
     problems = patchProblems(d.fixtures);
   if (problems.length && !confirm("Some lights have address problems:\n\n" + problems.join("\n") + "\n\nDownload anyway? Lights that run past channel 512 are left out.")) return;
   const f = qlcWorkspace(d);
-  sdDownload(f.name, f.text, "application/xml", sdLightingFiles(d)[0]);
+  sdDownload(f.name, f.text, "application/xml", sdLightingFiles(d).then((x) => x[0]));
+}
+function sdLightPrint() {
+  const d = sdDesign(),
+    w = window.open("", "_blank");
+  if (!w) return alert("Allow pop-ups to print the lighting plan.");
+  sdDriveQuiet(sdLightingFiles(d).then((x) => x[2]));
+  w.document.write(sdLightingHtml(d).replace("</body>", "<script>print()<\/script></body>"));
+  w.document.close();
 }
 function sdExportPatch() {
   const d = sdDesign();
-  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " patch.csv", sdPatchCsv(d), "text/csv;charset=utf-8", sdLightingFiles(d)[1]);
+  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " patch.csv", sdPatchCsv(d), "text/csv;charset=utf-8", sdLightingFiles(d).then((x) => x[1]));
 }
 
 // ---------- Mixing desk: show sheet ----------
@@ -903,29 +912,40 @@ function sdSlotCount(key, max) {
 }
 function sdMixCsv() {
   const d = sdDesign();
-  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " show sheet.csv", mixerCsv(d), "text/csv;charset=utf-8", sdMixerFiles(d)[0]);
+  sdDownload(d.name.replace(/[^\w .-]+/g, "") + " show sheet.csv", mixerCsv(d), "text/csv;charset=utf-8", sdMixerFiles(d).then((x) => x[0]));
 }
 function sdMixScene() {
   const d = sdDesign(),
     f = x32Scene(d);
-  sdDownload(f.name, f.text, "text/plain", sdMixerFiles(d).find((x) => x.as === "raw"));
+  sdDownload(f.name, f.text, "text/plain", sdMixerFiles(d).then((x) => x.find((y) => y.as === "raw")));
 }
 // Print the sheet (or a blank one to fill in by hand). Opens a print window.
 function sdMixPrint(blank) {
   const d = sdDesign() || sdBlankSheet(),
     w = window.open("", "_blank");
   if (!w) return alert("Allow pop-ups to print the show sheet.");
-  if (!blank && sdDesign()) sdDriveQuiet(sdMixerFiles(d)[1]);
+  if (!blank && sdDesign()) sdDriveQuiet(sdMixerFiles(d).then((x) => x[1]));
   w.document.write(sdMixSheetHtml(d, blank).replace("</body>", "<script>print()<\/script></body>"));
   w.document.close();
 }
 const sdBlankSheet = () => ({ name: "Show sheet", desk: "SQ5", ...padSheet({ desk: "SQ5" }) });
+// Letterhead for show documents: the document logo (Branding) and company details, title on the right.
+// `logo` is a data: address when saving to Drive (so the Google Doc keeps it), otherwise the logo's web address.
+const sdLogoUrl = () => new URL(db.branding?.docLogo || DOC_LOGO, location.href).href;
+function sdDocHead(title, sub, logo = sdLogoUrl()) {
+  const info = db.company || {};
+  const contact = [info.phone, info.email, info.website].filter(Boolean).map(esc).join(" · ");
+  return `<table class="dochead"><tr><td class="dh-l"><img class="logo" src="${esc(logo)}" alt="${esc(info.name || "HD Events")}" height="64">${contact ? `<div class="co">${contact}</div>` : ""}</td>
+    <td class="dh-r"><h1>${esc(title)}</h1>${sub ? `<div class="co">${sub}</div>` : ""}</td></tr></table>`;
+}
 const SD_SHEET_CSS = `body{font-family:Arial,sans-serif;margin:24px;color:#111}h1{margin:0 0 4px;font-size:22px}h2{font-size:15px;margin:16px 0 6px}p{margin:0 0 12px;color:#555}
   table{border-collapse:collapse;width:100%;font-size:12px;margin-bottom:14px}th,td{border:1px solid #999;padding:4px 6px;text-align:left;vertical-align:top}th{background:#e8e8e8}
-  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #999;vertical-align:-2px;margin-right:4px}`;
+  .sw{display:inline-block;width:11px;height:11px;border-radius:3px;border:1px solid #999;vertical-align:-2px;margin-right:4px}
+  table.dochead{border:0;margin:0 0 10px;border-bottom:2px solid #111}table.dochead td{border:0;padding:0 0 8px;vertical-align:bottom}.dh-r{text-align:right}
+  .logo{display:block;height:64px;width:auto;max-width:220px;object-fit:contain}.co{font-size:11px;color:#555;margin-top:3px}table.dochead h1{margin:0;font-size:22px;text-transform:uppercase;letter-spacing:.03em}`;
 const SD_PRINT_CSS = `@page{size:A4 landscape;margin:10mm}body{margin:0}.meta{display:grid;grid-template-columns:repeat(4,1fr);gap:6px 14px;font-size:13px;margin:6px 0 10px}.meta div{border-bottom:1px solid #999;padding:3px 0;min-height:18px}.meta b{color:#555;font-weight:normal;margin-right:6px}
   .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}.blank td{height:19px}td.n{width:26px;text-align:center;font-weight:bold}tr{page-break-inside:avoid}h2{page-break-after:avoid}`;
-function sdMixSheetHtml(d, blank) {
+function sdMixSheetHtml(d, blank, logo) {
   d = { ...d, ...cleanMixer(d) };
   const job = db.jobs.find((j) => String(j.id) === String(d.jobId));
   const v = (x) => (blank ? "" : esc(x));
@@ -934,7 +954,7 @@ function sdMixSheetHtml(d, blank) {
   const meta = [["Show", blank ? "" : d.name], ["Venue", blank ? "" : d.venue || job?.venue || ""], ["Date", blank ? "" : fmtDate(date)], ["Engineer", blank ? "" : d.engineer || ""], ["Desk", blank ? "" : DESKS[d.desk]?.label || ""], ["Job", blank ? "" : job?.title || ""], ["Inputs", blank ? "" : d.channels.filter((c) => c.name).length + " used"], ["48V", blank ? "" : d.channels.filter((c) => c.phantom).length + " channels"]];
   const slotTable = (key, title, col) => `<div><h2>${title}</h2><table class="${blank ? "blank" : ""}"><tr><th>#</th><th>Name</th><th>${col}</th><th>Notes</th></tr>${d[key].map((x, i) => `<tr><td class="n">${i + 1}</td><td><b>${v(x.name)}</b></td><td>${v(x.feeds)}</td><td>${v(x.notes)}</td></tr>`).join("")}</table></div>`;
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(blank ? "Show sheet" : d.name)}</title><style>${SD_SHEET_CSS}${SD_PRINT_CSS}</style></head><body>
-    <h1>${blank ? "Show sheet" : esc(d.name)}</h1>
+    ${sdDocHead("Show sheet", blank ? "" : esc(d.name), logo)}
     <div class="meta">${meta.map(([k, x]) => `<div><b>${k}</b>${esc(x)}</div>`).join("")}</div>
     <h2>Inputs</h2><table class="${blank ? "blank" : ""}"><tr><th>Ch</th><th>Name</th><th>Mic / DI</th><th>Stand</th><th>48V</th><th>Source</th><th>Colour</th><th>Group</th><th>Notes</th></tr>
     ${d.channels.map((c, i) => `<tr><td class="n">${i + 1}</td><td><b>${v(c.name)}</b></td><td>${v(c.mic)}</td><td>${v(c.stand)}</td><td>${!blank && c.phantom ? "48V" : ""}</td><td>${v(c.source)}</td><td>${!blank && c.colour !== "off" ? `<span class="sw" style="background:${DESK_COLOURS[c.colour][1]}"></span>${DESK_COLOURS[c.colour][0]}` : ""}</td><td>${v(c.group)}</td><td>${v(c.notes)}</td></tr>`).join("")}</table>
@@ -942,7 +962,7 @@ function sdMixSheetHtml(d, blank) {
     </body></html>`;
 }
 // Lighting plan as a document: the patch, what each look does, and each chase's steps.
-function sdLightingHtml(d) {
+function sdLightingHtml(d, logo) {
   const job = sdJobName(d.jobId),
     name = (id) => d.fixtures.find((f) => String(f.id) === String(id))?.name || "Light " + id;
   const lookText = (l) => {
@@ -950,7 +970,7 @@ function sdLightingHtml(d) {
     return `<span class="sw" style="background:${x.colour}"></span>${x.dim}%${x.strobe ? ", strobe " + x.strobe + "%" : ""}${x.pan || x.tilt !== 50 ? `, pan ${x.pan}, tilt ${x.tilt}` : ""}`;
   };
   return `<!doctype html><html><head><meta charset="utf-8"><title>${esc(d.name)}</title><style>${SD_SHEET_CSS}</style></head><body>
-    <h1>${esc(d.name)}</h1><p>Lighting plan${job ? " · " + esc(job) : ""} · ${d.fixtures.length} lights · ${d.scenes.length} looks · ${d.chases.length} chases</p>
+    ${sdDocHead("Lighting plan", esc(d.name) + (job ? " · " + esc(job) : ""), logo)}<p>${d.fixtures.length} lights · ${d.scenes.length} looks · ${d.chases.length} chases</p>
     <h2>Patch</h2><table><tr><th>#</th><th>Light</th><th>Type</th><th>Position</th><th>DMX</th><th>Channel order</th></tr>
     ${d.fixtures.map((f) => `<tr><td>${f.id}</td><td><b>${esc(f.name)}</b></td><td>${esc(FIXTURE_TYPES[f.type]?.label || f.type)}</td><td>${esc(f.position)}</td><td>U${f.universe} · ${f.address}–${f.address + fixtureChannels(f).length - 1}</td><td>${esc(fixtureChannels(f).join(", "))}</td></tr>`).join("")}</table>
     <h2>Looks</h2><table><tr><th>Look</th><th>What the lights do (anything not listed is off)</th></tr>
@@ -968,19 +988,21 @@ function sdPatchCsv(d) {
 // ---------- Google Drive ----------
 // Files for a design, as Google Drive stores them (QLC+ and scene files exactly as made, lists as
 // Google Sheets, sheets and plans as Google Docs). All go in the "Show files" folder.
-function sdLightingFiles(d) {
-  const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Lighting";
+async function sdLightingFiles(d) {
+  const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Lighting",
+    logo = (await logoData()) || sdLogoUrl();
   return [
     { sub: "Show files", name: qlcWorkspace(d).name, as: "raw", text: qlcWorkspace(d).text },
     { sub: "Show files", name: n + " · patch list", as: "sheet", csv: sdPatchCsv(d) },
-    { sub: "Show files", name: n + " · lighting plan", as: "doc", html: sdLightingHtml(d) },
+    { sub: "Show files", name: n + " · lighting plan", as: "doc", html: sdLightingHtml(d, logo) },
   ];
 }
-function sdMixerFiles(d) {
-  const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Desk";
+async function sdMixerFiles(d) {
+  const n = d.name.replace(/[^\w .&()-]+/g, "").trim() || "Desk",
+    logo = (await logoData()) || sdLogoUrl();
   const out = [
     { sub: "Show files", name: n + " · show sheet (spreadsheet)", as: "sheet", csv: mixerCsv(d) },
-    { sub: "Show files", name: n + " · show sheet", as: "doc", html: sdMixSheetHtml(d) },
+    { sub: "Show files", name: n + " · show sheet", as: "doc", html: sdMixSheetHtml(d, false, logo) },
   ];
   if (DESKS[d.desk]?.scene) out.push({ sub: "Show files", name: x32Scene(d).name, as: "raw", text: x32Scene(d).text });
   return out;
@@ -998,9 +1020,9 @@ function sdDriveTarget(d) {
   return { ref: "show:" + d.id, title: d.name, year: todayKey().slice(0, 4) };
 }
 // Files of every show design linked to a job, for "Save to Drive" on the job or its event plan.
-function sdFilesForJob(jobId) {
+async function sdFilesForJob(jobId) {
   if (!canSee("Show Designer")) return [];
-  return db.shows.filter((s) => String(s.jobId) === String(jobId)).flatMap(sdFiles);
+  return (await Promise.all(db.shows.filter((s) => String(s.jobId) === String(jobId)).map(sdFiles))).flat();
 }
 function sdDriveBar(d) {
   if (!driveReady()) return "";
@@ -1012,11 +1034,12 @@ async function sdSaveToDrive(id) {
   const d = db.shows.find((s) => s.id === id);
   if (!d) return;
   const t = sdDriveTarget(d);
-  await sendToDrive(t.ref, t.title, t.year, sdFiles(d));
+  await sendToDrive(t.ref, t.title, t.year, await sdFiles(d));
 }
 // Save one file in the background, without interrupting.
 async function sdDriveQuiet(file) {
   const d = sdDesign();
+  file = await file;
   if (!file || !d || !driveInfo?.connected) return;
   const t = sdDriveTarget(d);
   try {
