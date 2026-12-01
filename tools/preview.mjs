@@ -11,12 +11,13 @@ import http from 'node:http';
 import {generateKeyPairSync, createSign} from 'node:crypto';
 import {mkdirSync, writeFileSync, rmSync, readdirSync, statSync, readFileSync} from 'node:fs';
 import {join} from 'node:path';
+import {fileURLToPath} from 'node:url';
 import {makeD1, makeR2, sampleState, seedLegacy, assets} from '../test/fakes.js';
 import worker from '../src/worker.js';
 
 const PORT = Number(process.env.PORT) || 8787;
 const OWNER = 'owner@preview.local';
-const ROOT = new URL('..', import.meta.url).pathname;
+const ROOT = fileURLToPath(new URL('..', import.meta.url));
 const DRIVE_DIR = join(ROOT, 'preview-drive');
 
 // ---------- Pretend sign-in (Cloudflare Access) ----------
