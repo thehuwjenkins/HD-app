@@ -62,6 +62,18 @@ npx wrangler secret put ALERT_WEBHOOK
 ```
 Paste an ntfy.sh topic URL, or a Slack or Discord incoming webhook. Failures always show in red in the app either way.
 
+## Testing before you deploy
+1. `npm test`: the automatic checks (also run by `npm run deploy`).
+2. `npm run preview`, then open http://localhost:8787. This runs the real app on your computer with sample data,
+   signed in as the owner, without touching the live app or your real Google Drive:
+   - **Google Drive** is pretend. Press **Connect Google Drive** under Branding, then anything saved to Drive
+     appears in the `preview-drive/` folder with the same folder layout your Drive will get.
+   - **AI** gives canned answers. For the real AI, run it as
+     `CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... npm run preview` with an API token that has
+     *Workers AI: Read* (normal Workers AI charges apply).
+   - Data is wiped when you stop it (Ctrl+C). Edits to files in `public/app/` show on reload.
+   - Try the files for real: open a downloaded `.qxw` in QLC+, and load a `.scn` in X32-Edit / M32-Edit.
+
 ## 5. Deploy
 ```
 npm test
