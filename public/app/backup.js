@@ -98,6 +98,17 @@ function hqSummary(sum) {
   return parts.join("\n") || "No record changes";
 }
 
+function hqOffsiteText(o) {
+  if (!o) return "Not copied yet. Connect Google Drive under Branding; a copy is then made every night (data weekly, new files nightly).";
+  if (!o.ok) return "Last copy failed " + hqWhen(o.at) + ": " + esc(o.error);
+  return "Healthy. Data copied " + (o.dataAt ? hqWhen(o.dataAt) : "not yet") + ", " + o.files + " uploaded files copied" + (o.pending ? " (" + o.pending + " still to copy, done over the next nights)" : "") + "." + (o.folder ? ' <a href="' + esc(o.folder) + '" target="_blank" rel="noopener">Open folder</a>' : "");
+}
+async function hqOffsiteNow(btn) {
+  btn.disabled = true; btn.textContent = "Copying…";
+  try { const r = await hqApi("offsite-now", {}); alert(r.ok ? "Copied to Google Drive." + (r.pending ? " " + r.pending + " files still to copy; press again or they'll go tonight." : "") : "Copy failed: " + r.error); }
+  catch (e) { alert("Copy failed: " + e.message); }
+  hqSafetyOpen();
+}
 async function hqSafetyOpen() {
   $("hqSafety")?.remove();
   const root = document.createElement("div");
@@ -109,7 +120,8 @@ async function hqSafetyOpen() {
     const saves = audit.filter((a) => ["save", "restore"].includes(a.action) && a.summary?.saveId);
     root.innerHTML = `<div class="panel"><div class="line"><h2 style="margin:0">History &amp; backups</h2><button class="btn secondary" onclick="hqSafetyClose()">Close</button></div>
   <h2 style="margin-top:18px">Cloud backup</h2><p class="${s && s.healthy ? "" : "danger"}">${s ? esc(s.healthy ? "Healthy. Last backup " + hqWhen(s.lastSuccess.at) + ", " + hqSize(s.lastSuccess.bytes) + ", checked after writing." : s.problem) : "Status unavailable"}</p>
-  <div class="toolbar"><button class="btn" onclick="hqBackupNow(this)">Back up now</button><button class="btn secondary" onclick="hqExport()">Export all data</button><button class="btn secondary" onclick="$('hqImportFile').click()">Import backup file</button></div>
+  <h2 style="margin-top:18px">Off-site copy (Google Drive)</h2><p class="${s && s.offsite && s.offsite.ok ? "" : "danger"}">${hqOffsiteText(s && s.offsite)}</p>
+  <div class="toolbar"><button class="btn" onclick="hqBackupNow(this)">Back up now</button><button class="btn secondary" onclick="hqOffsiteNow(this)">Copy to Google Drive now</button><button class="btn secondary" onclick="hqExport()">Export all data</button><button class="btn secondary" onclick="$('hqImportFile').click()">Import backup file</button></div>
   <h2 style="margin-top:22px">Recent changes</h2><p class="hint">Every save keeps the records as they were before it (90 days). <b>Undo from here</b> puts back every record changed by that save and any later save. The undo can itself be undone.</p>
   ${saves.length ? saves.map((a) => row(`<b>${hqWhen(a.at)}</b> · ${esc(a.action)} by ${esc(a.email)}<pre>${esc(hqSummary(a.summary))}</pre>`, `<button class="btn small secondary" onclick="hqUndo(${a.summary.saveId},'${hqWhen(a.at)}')">Undo from here</button>`)).join("") : '<p class="muted">No changes recorded yet.</p>'}
   <h2 style="margin-top:22px">Daily and monthly backups</h2>

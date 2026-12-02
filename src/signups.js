@@ -27,6 +27,11 @@ export async function handleSignup(req, env) {
   if (req.method !== 'POST') return out(req, {error: 'Not found'}, 404);
   if (!ORIGINS.includes(req.headers.get('origin'))) return out(req, {error: 'Forbidden'}, 403);
   if (Number(req.headers.get('content-length')) > 8000) return out(req, {error: 'Too much data'}, 413);
+  // Rate limit per visitor (Workers rate-limit binding SIGNUP_LIMIT in wrangler.toml), so a bot can't flood the list.
+  if (env.SIGNUP_LIMIT) {
+    const {success} = await env.SIGNUP_LIMIT.limit({key: req.headers.get('cf-connecting-ip') || 'unknown'});
+    if (!success) return out(req, {error: 'Too many sign-ups from here. Please try again in a minute.'}, 429);
+  }
   let b;
   try { b = JSON.parse(await req.text()); } catch { return out(req, {error: 'Invalid form'}, 400); }
   if (b.website) return out(req, {ok: true}); // honeypot field: bots fill it, people never see it

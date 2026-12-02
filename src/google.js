@@ -170,3 +170,59 @@ export async function eventFolderLink(env, ref) {
   const r = await getRow(env, 'gfolder:' + ref);
   return r?.id ? folderLink(r.id) : '';
 }
+
+// ---------- Off-site backup copy ----------
+// A second copy of HQ's data and uploaded files in Google Drive, outside the Cloudflare account,
+// so a lost or compromised Cloudflare account doesn't take the backups with it.
+// Weekly data copies (the newest OFFSITE_KEEP are kept); every uploaded file is copied once.
+const BACKUP_FOLDER = 'Backups (off-site copy)';
+export const OFFSITE_KEEP = 12;
+export async function offsiteStatus(env) {
+  return getRow(env, 'offsite');
+}
+export async function offsiteBackup(env, {text = null, day = new Date().toISOString().slice(0, 10), maxFiles = 15} = {}) {
+  const at = new Date().toISOString();
+  const prev = (await getRow(env, 'offsite')) || {};
+  try {
+    const {token} = await accessToken(env);
+    const root = await ensureFolder(env, token, 'gfolder:root', ROOT_NAME, null);
+    const folder = await ensureFolder(env, token, 'gfolder:backups', BACKUP_FOLDER, root);
+    let copies = Array.isArray(prev.copies) ? prev.copies : [], dataFile = prev.dataFile || null;
+    if (text) {
+      const m = multipart({name: 'HQ data ' + day + '.json', parents: [folder]}, 'application/json', new TextEncoder().encode(text));
+      const f = await drive(token, '/upload/drive/v3/files?uploadType=multipart&fields=id', {method: 'POST', headers: {'content-type': m.type}, body: m.body});
+      copies = [...copies, {id: f.id, day}];
+      dataFile = {day, at};
+      // Remove older weekly copies this app made (drive.file scope: it can only touch its own files).
+      while (copies.length > OFFSITE_KEEP) {
+        const old = copies.shift();
+        await fetch('https://www.googleapis.com/drive/v3/files/' + old.id, {method: 'DELETE', headers: {authorization: 'Bearer ' + token}}).catch(() => {});
+      }
+    }
+    let done = new Set(Array.isArray(prev.files) ? prev.files : []), pending = 0, copied = 0;
+    if (env.FILES) {
+      const keys = [];
+      let cursor;
+      do { const page = await env.FILES.list({cursor}); keys.push(...page.objects.map((o) => o.key)); cursor = page.truncated ? page.cursor : undefined; } while (cursor);
+      const todo = keys.filter((k) => !done.has(k));
+      if (todo.length) {
+        const filesFolder = await ensureFolder(env, token, 'gfolder:backups:files', 'Uploaded files', folder);
+        for (const k of todo.slice(0, maxFiles)) {
+          const obj = await env.FILES.get(k);
+          if (!obj) { done.add(k); continue; }
+          const m = multipart({name: k.replace('/', ' - '), parents: [filesFolder]}, obj.httpMetadata?.contentType || 'application/octet-stream', new Uint8Array(await obj.arrayBuffer()));
+          await drive(token, '/upload/drive/v3/files?uploadType=multipart&fields=id', {method: 'POST', headers: {'content-type': m.type}, body: m.body});
+          done.add(k); copied++;
+        }
+      }
+      pending = keys.filter((k) => !done.has(k)).length;
+    }
+    const row = {at, ok: true, dataFile, copies, files: [...done], filesCopied: done.size, pending, folder: folderLink(folder)};
+    await putRow(env, 'offsite', row);
+    return {ok: true, at, dataFile, copied, pending};
+  } catch (e) {
+    const error = String(e?.message || e).slice(0, 300);
+    await putRow(env, 'offsite', {...prev, at, ok: false, error}).catch(() => {});
+    return {ok: false, error};
+  }
+}

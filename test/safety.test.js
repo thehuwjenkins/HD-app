@@ -47,6 +47,14 @@ test('backups older than 35 days are pruned; monthly copies are kept', async () 
   assert.deepEqual(keys.filter(k => k.startsWith('monthly/')).sort(), ['monthly/2026-10.json', 'monthly/2026-11.json']);
 });
 
+test('monthly copies are kept for 2 years, then pruned', async () => {
+  const env = await setup();
+  for (const m of ['2024-10', '2024-11', '2024-12', '2025-06']) await env.BACKUPS.put('monthly/' + m + '.json', '{}');
+  await runBackup(env, {now: new Date('2026-12-02T02:17:00Z')});
+  const monthly = [...env.BACKUPS.store.keys()].filter(k => k.startsWith('monthly/')).sort();
+  assert.deepEqual(monthly, ['monthly/2024-12.json', 'monthly/2025-06.json']);
+});
+
 test('a failed backup is logged, shown on the status panel and sent to the alert webhook', async () => {
   const sent = [];
   const realFetch = globalThis.fetch;

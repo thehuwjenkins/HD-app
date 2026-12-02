@@ -1,6 +1,6 @@
 import {staffEmail} from './access.js';
 import {applyChanges,undoTo,replaceAll,isMigrated,loadState,currentState,legacyState} from './store.js';
-import {listAudit,restoreBackup,runBackup,listBackups,status,counts,BACKUP_KEY} from './safety.js';
+import {listAudit,restoreBackup,runBackup,listBackups,status,counts,BACKUP_KEY,alert} from './safety.js';
 import {storeFile,serveFile,MAX_FILE} from './files.js';
 import {migrate} from './migrate.js';
 import {generateImage} from './ai.js';
@@ -12,7 +12,7 @@ import {handleClientLink} from './clientlink.js';
 import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
-import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink} from './google.js';
+import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus} from './google.js';
 import {STATIC} from './static.gen.js';
 // App code, styles and logo bundled into the worker (see tools/bundle-static.mjs).
 function bundled(path){
@@ -136,7 +136,7 @@ async function api(req,env,url,email,owner){
   }
   if(path.startsWith('/api/safety/')){
     const route=method+' '+path.slice(12);
-    if(route==='GET status')return json(await status(env));
+    if(route==='GET status')return json({...await status(env),offsite:await offsiteView(env)});
     if(route==='GET audit')return json(await listAudit(env,Number(url.searchParams.get('limit'))||200));
     if(route==='GET backups')return json(await listBackups(env));
     if(route==='GET download'){
@@ -156,11 +156,32 @@ async function api(req,env,url,email,owner){
           const r=await replaceAll(env,email,body.state,{imported:true});return json({saveId:r.saveId,records:r.versions.length});
         }
         if(route==='POST backup-now'){const r=await runBackup(env,{kind:'manual',by:email});return json(r,r.ok?200:500);}
+        if(route==='POST offsite-now'){const r=await copyOffsite(env,{force:true});return json(r,r.ok?200:500);}
         return reply('Not found',404);
       });
     }
   }
   return reply('Not found',404);
+}
+
+// Off-site copy in Google Drive: the data weekly (Sundays, or straight away if the last copy is over 7 days old),
+// and any uploaded files not yet copied, every night. Failures alert like a failed backup.
+async function copyOffsite(env,{now=new Date(),force=false}={}){
+  if(!env.BACKUPS||!(await googleStatus(env)).connected)return {ok:false,error:'Google Drive is not connected.'};
+  const prev=await offsiteStatus(env);
+  const age=prev?.dataFile?.at?(now-Date.parse(prev.dataFile.at))/86400000:Infinity;
+  let text=null;
+  if(force||now.getUTCDay()===0||age>7){
+    const list=await listBackups(env),latest=list.find(b=>b.key.startsWith('daily/')||b.key.startsWith('manual/'));
+    if(latest)text=await (await env.BACKUPS.get(latest.key))?.text()||null;
+  }
+  const r=await offsiteBackup(env,{text,day:now.toISOString().slice(0,10)});
+  if(!r.ok)await alert(env,'HD Events HQ off-site copy to Google Drive FAILED: '+r.error);
+  return r;
+}
+async function offsiteView(env){
+  const o=await offsiteStatus(env).catch(()=>null);
+  return o?{at:o.at,ok:o.ok,error:o.error||'',dataDay:o.dataFile?.day||'',dataAt:o.dataFile?.at||'',files:o.filesCopied||0,pending:o.pending||0,folder:o.folder||''}:null;
 }
 
 // The full app, with only the data this person may see.
@@ -214,9 +235,9 @@ async fetch(req,env){
   // 'same-origin' referrer policy: the crew page's forms post back here and must carry their origin.
   return reply(crewPage(state,email,undefined,url.searchParams.get('msg')||''),200,'text/html;charset=utf-8',{'referrer-policy':'same-origin'});
 },
-// Daily backup, set by the cron trigger in wrangler.toml.
+// Daily backup, set by the cron trigger in wrangler.toml; then the off-site copy in Google Drive.
 async scheduled(event,env,ctx){
-  ctx.waitUntil(runBackup(env,{kind:'daily',now:new Date(event.scheduledTime)}));
+  ctx.waitUntil(runBackup(env,{kind:'daily',now:new Date(event.scheduledTime)}).then(r=>r.ok&&copyOffsite(env,{now:new Date(event.scheduledTime)})).catch(()=>{}));
   // Nightly check that the Cloudflare sign-in list still matches Staff and People & access.
   ctx.waitUntil((async()=>{if(await isMigrated(env))await syncAccess(env,(await loadState(env)).state);})().catch(()=>{}));
   // Card payments whose client closed the tab before coming back to the invoice link.

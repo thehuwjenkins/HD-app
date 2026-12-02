@@ -6,6 +6,7 @@ import {COLLECTIONS,currentState,replaceAll,pruneHistory} from './store.js';
 export const BACKUP_FORMAT={format:'hd-events-hq-backup',version:1,storageKey:'hde_hq_v1'}; // same format the owner page's "Import backup" accepts
 export const BACKUP_KEY=/^(daily|monthly|manual)\/[\w.-]+\.json$/;
 const DAILY_KEEP_DAYS=35;      // keeps at least 30 daily copies
+export const MONTHLY_KEEP_MONTHS=24; // monthly copies kept 2 years (GDPR: personal data kept no longer than needed)
 const STALE_HOURS=26;          // status turns red if no good backup for this long
 
 export function counts(state){return Object.fromEntries(COLLECTIONS.map(k=>[k,Array.isArray(state?.[k])?state[k].length:0]));}
@@ -57,7 +58,7 @@ export async function runBackup(env,{kind='daily',now=new Date(),by='scheduled'}
     key=kind==='manual'?'manual/'+at.replace(/[:]/g,'-')+'.json':'daily/'+at.slice(0,10)+'.json';
     const meta={httpMetadata:{contentType:'application/json'},customMetadata:{sha256:hash}};
     await env.BACKUPS.put(key,text,meta);
-    if(kind==='daily'&&at.slice(8,10)==='01')await env.BACKUPS.put('monthly/'+at.slice(0,7)+'.json',text,meta); // monthly copies are never pruned
+    if(kind==='daily'&&at.slice(8,10)==='01')await env.BACKUPS.put('monthly/'+at.slice(0,7)+'.json',text,meta); // monthly copies are kept for MONTHLY_KEEP_MONTHS
     // Restore check: read it back, verify checksum, validate, compare record counts.
     const check=await readBackup(env,key);
     if(check.error)throw Error('Verification failed: '+check.error);
@@ -84,6 +85,15 @@ async function prune(env,now){
   do{
     const page=await env.BACKUPS.list({prefix:'daily/',cursor});
     for(const o of page.objects){const day=o.key.slice(6,16);if(day<cutoff)removed.push(o.key);}
+    cursor=page.truncated?page.cursor:undefined;
+  }while(cursor);
+  // Monthly copies older than MONTHLY_KEEP_MONTHS.
+  const m=new Date(now.getTime());m.setUTCMonth(m.getUTCMonth()-MONTHLY_KEEP_MONTHS);
+  const monthCut=m.toISOString().slice(0,7);
+  cursor=undefined;
+  do{
+    const page=await env.BACKUPS.list({prefix:'monthly/',cursor});
+    for(const o of page.objects){if(o.key.slice(8,15)<monthCut)removed.push(o.key);}
     cursor=page.truncated?page.cursor:undefined;
   }while(cursor);
   if(removed.length)await env.BACKUPS.delete(removed);
@@ -116,7 +126,7 @@ export async function status(env,now=new Date()){
 }
 
 // Optional: post failures to a chat/notification webhook (for example ntfy, Slack or Discord) set as the ALERT_WEBHOOK secret.
-async function alert(env,text){
+export async function alert(env,text){
   if(!env.ALERT_WEBHOOK)return;
   try{await fetch(env.ALERT_WEBHOOK,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({text,content:text})});}catch{}
 }

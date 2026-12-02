@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeD1, makeR2} from './fakes.js';
-import {connectRedirect, finishConnect, googleStatus, saveToDrive, disconnect} from '../src/google.js';
+import {connectRedirect, finishConnect, googleStatus, saveToDrive, disconnect, offsiteBackup, OFFSITE_KEEP} from '../src/google.js';
 
 // A fake Google: token endpoint, Drive folders and uploads.
 const calls = [];
@@ -23,6 +23,7 @@ globalThis.fetch = async (url, init = {}) => {
   if (m) {
     assert.equal(init.headers.authorization, 'Bearer a2');
     if (m[2] && (init.method || 'GET') === 'GET') return files.has(m[2]) ? ok({id: m[2], trashed: false}) : new Response('{}', {status: 404});
+    if (m[2] && init.method === 'DELETE') { files.delete(m[2]); return new Response(null, {status: 204}); }
     if (m[2] && init.method === 'PATCH') { files.get(m[2]).updates++; return ok({id: m[2], webViewLink: 'https://docs/' + m[2]}); }
     let meta;
     if (m[1]) { const text = new TextDecoder().decode(init.body); meta = JSON.parse(text.split('\r\n\r\n')[1].split('\r\n')[0]); }
@@ -86,6 +87,24 @@ test('stored files are copied from HQ file storage; unknown folders, refs and pa
   await assert.rejects(saveToDrive(env, {ref: 'plan:42', title: 'x', sub: 'Elsewhere', name: 'n', as: 'doc', html: 'x'}), /Unknown folder/);
   await assert.rejects(saveToDrive(env, {ref: 'evil', title: 'x', sub: 'Safety documents', name: 'n', as: 'doc', html: 'x'}), /Unknown event/);
   await assert.rejects(saveToDrive(env, {ref: 'plan:1', title: 'x', sub: 'Safety documents', name: 'n', as: 'file', fileUrl: '/files/../secret'}), /Unknown file/);
+});
+
+test('off-site copy: data file into Backups, every stored file copied once, only the newest weekly copies kept', async () => {
+  await env.FILES.put('branding/' + 'a'.repeat(64) + '.png', new Uint8Array([1, 2, 3]), {httpMetadata: {contentType: 'image/png'}});
+  await env.FILES.put('plan/' + 'b'.repeat(64) + '.pdf', new Uint8Array([4]), {httpMetadata: {contentType: 'application/pdf'}});
+  const r = await offsiteBackup(env, {text: '{"data":1}', day: '2026-12-06', maxFiles: 1});
+  assert.equal(r.ok, true, r.error);
+  const total = (await env.FILES.list({})).objects.length;
+  assert.equal(r.pending, total - 1);
+  const named = (n) => [...files.values()].filter((f) => f.name === n);
+  assert.equal(named('HQ data 2026-12-06.json').length, 1);
+  assert.equal(named('Backups (off-site copy)').length, 1);
+  const r2 = await offsiteBackup(env, {});
+  assert.equal(r2.pending, 0);
+  assert.equal(r2.copied, total - 1);
+  assert.equal((await offsiteBackup(env, {})).copied, 0, 'files are not copied twice');
+  for (let i = 0; i < OFFSITE_KEEP + 3; i++) await offsiteBackup(env, {text: '{}', day: '2027-01-' + String(i + 1).padStart(2, '0')});
+  assert.equal([...files.values()].filter((f) => /^HQ data /.test(f.name)).length, OFFSITE_KEEP);
 });
 
 test('disconnect revokes and forgets the connection', async () => {
