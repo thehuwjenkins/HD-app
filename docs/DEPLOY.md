@@ -41,6 +41,15 @@ existing Cloudflare account; nothing else to sign up for. The `[ai]` section in 
   page. A few dozen images a day is typically within or close to the free allowance.
 - Without the `[ai]` section the rest of the planner works; the buttons explain that AI images are off.
 
+## AI helper in the Show Designer
+The Show Designer's **AI helper** (explains things, and builds or changes lighting looks and desk channel lists)
+uses the same `[ai]` binding, with a Workers AI text model: Llama 3.3 70B (`@cf/meta/llama-3.3-70b-instruct-fp8-fast`).
+Set `AI_TEXT_MODEL` under `[vars]` to try another one.
+Show Designer files (QLC+ workspace, patch list, lighting plan, channel list and sheet, X32/M32 scene) are saved
+to Google Drive with **Save to Drive**, and each download is saved there too: in the event's folder › Show files
+when the design is linked to a job, otherwise in HD Events HQ › Show designs › design name. Show designs are stored in the `shows` table
+(migration `0010_shows.sql`): run step 2 again before deploying this version.
+
 ## Maps
 The site map uses Esri satellite imagery and OpenStreetMap, which need no key, and address search by Photon
 (OpenStreetMap data). Typing an address sends it to Photon. Each map has an **Open in Google Maps** link. Esri's
@@ -52,6 +61,18 @@ satellite tiles in the app, that can be switched with a Google Maps API key.
 npx wrangler secret put ALERT_WEBHOOK
 ```
 Paste an ntfy.sh topic URL, or a Slack or Discord incoming webhook. Failures always show in red in the app either way.
+
+## Testing before you deploy
+1. `npm test`: the automatic checks (also run by `npm run deploy`).
+2. `npm run preview`, then open http://localhost:8787. This runs the real app on your computer with sample data,
+   signed in as the owner, without touching the live app or your real Google Drive:
+   - **Google Drive** is pretend. Press **Connect Google Drive** under Branding, then anything saved to Drive
+     appears in the `preview-drive/` folder with the same folder layout your Drive will get.
+   - **AI** gives canned answers. For the real AI, run it as
+     `CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... npm run preview` with an API token that has
+     *Workers AI: Read* (normal Workers AI charges apply).
+   - Data is wiped when you stop it (Ctrl+C). Edits to files in `public/app/` show on reload.
+   - Try the files for real: open a downloaded `.qxw` in QLC+, and load a `.scn` in X32-Edit / M32-Edit.
 
 ## 5. Deploy
 ```

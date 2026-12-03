@@ -28,6 +28,7 @@ db.crewInvites = db.crewInvites || [];
 db.plans = db.plans || [];
 db.jobReports = db.jobReports || [];
 db.jobTemplates = db.jobTemplates || [];
+db.shows = db.shows || [];
 let inventoryView = "grid";
 let inventoryQuery = "";
 let inventoryCat = "";
@@ -37,7 +38,7 @@ let draftKit = [];
 let tab = "Overview";
 // Navigation, grouped. [name]
 const navGroups = [
-  ["Work", [["Overview"], ["Event Planner"], ["Sign-ups"], ["Pipeline"], ["Out & back"], ["Calendar"], ["Jobs"], ["My Workday"]]],
+  ["Work", [["Overview"], ["Event Planner"], ["Sign-ups"], ["Pipeline"], ["Out & back"], ["Calendar"], ["Jobs"], ["Show Designer"], ["My Workday"]]],
   ["Resources", [["Inventory"], ["Packages"], ["Cross-hire"], ["Staff"], ["Crew Portal"]]],
   ["Business", [["CRM"], ["Projects"], ["Branding"], ["People & access"]]],
 ];
@@ -46,7 +47,7 @@ const tabs = navGroups.flatMap(([, items]) => items);
 const SECTION_PAGES = {
   overview: ["Overview"],
   planner: ["Event Planner", "Sign-ups"],
-  jobs: ["Pipeline", "Out & back", "Calendar", "Jobs", "Cross-hire"],
+  jobs: ["Pipeline", "Out & back", "Calendar", "Jobs", "Show Designer", "Cross-hire"],
   tasks: ["My Workday", "Projects"],
   kit: ["Inventory", "Packages", "Cross-hire"],
   people: ["Staff", "Crew Portal", "CRM"],
@@ -76,6 +77,7 @@ const pages = {
   "Out & back": ["What's going out and coming back, day by day, with late returns and a crew run sheet.", () => dayBoard()],
   Calendar: ["Jobs, crew and kit by day.", () => calendar()],
   Jobs: ["Create jobs, build the kit list and quote.", () => jobs()],
+  "Show Designer": ["Lighting looks and chases for QLC+, and mixing desk channel lists, with an AI helper.", () => showDesigner()],
   "My Workday": ["Keep the next action visible. Tick things off as you go.", () => workday()],
   Inventory: ["Track stock and spot overlapping booking shortages.", () => inventory()],
   Packages: ["Reusable equipment bundles.", () => packages()],

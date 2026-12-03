@@ -7,7 +7,7 @@ import {readFileSync, readdirSync} from 'node:fs';
 test('no two app files define the same top-level name', () => {
   const dir = new URL('../public/app/', import.meta.url);
   const seen = new Map(), clashes = [];
-  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && n !== 'stock.js')) {
+  for (const f of readdirSync(dir).filter((n) => n.endsWith('.js') && n !== 'stock.js' && n !== 'showfile.js')) {
     for (const m of readFileSync(new URL(f, dir), 'utf8').matchAll(/^(?:async\s+)?(?:function|const|let|var|class)\s+([A-Za-z_$][\w$]*)/gm)) {
       if (seen.has(m[1]) && seen.get(m[1]) !== f) clashes.push(`${m[1]} (${seen.get(m[1])} and ${f})`);
       seen.set(m[1], f);

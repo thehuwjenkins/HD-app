@@ -3,7 +3,7 @@ import {applyChanges,undoTo,replaceAll,isMigrated,loadState,currentState,legacyS
 import {listAudit,restoreBackup,runBackup,listBackups,status,counts,BACKUP_KEY,alert} from './safety.js';
 import {storeFile,serveFile,MAX_FILE} from './files.js';
 import {migrate} from './migrate.js';
-import {generateImage} from './ai.js';
+import {generateImage,showAssistant} from './ai.js';
 import {crewPage,upgradePage} from './pages.js';
 import {whoIs,describe,visibleState,prepareChanges,checkAccessSetting} from './roles.js';
 import {syncAccess,accessStatus} from './accesssync.js';
@@ -12,7 +12,7 @@ import {handleClientLink} from './clientlink.js';
 import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
-import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus} from './google.js';
+import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
 import {STATIC} from './static.gen.js';
 // App code, styles and logo bundled into the worker (see tools/bundle-static.mjs).
 function bundled(path){
@@ -59,7 +59,7 @@ async function api(req,env,url,email,owner){
   if(!owner&&migrated)who=whoIs(env,email,(await loadState(env)).state);
   const member=who.kind==='member';
   if(!owner&&!member)return reply('Forbidden',403);
-  if(member&&!['/api/changes','/api/files','/api/ai/image','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
+  if(member&&!['/api/changes','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
 
   if(method==='POST'&&path==='/api/migrate'){
     const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -96,13 +96,18 @@ async function api(req,env,url,email,owner){
     const denied=writeCheck(req,url,owner||who.sections?.includes('planner'));if(denied)return denied;
     return guarded(async()=>{const {prompt}=await readJson(req,10_000);return json({url:await generateImage(env,prompt)});});
   }
+  // Show designer AI helper: the owner and team members with Jobs.
+  if(method==='POST'&&path==='/api/ai/show'){
+    const denied=writeCheck(req,url,owner||who.sections?.includes('jobs'));if(denied)return denied;
+    return guarded(async()=>json(await showAssistant(env,await readJson(req,400_000))));
+  }
   // Google Drive: the owner connects; the owner and team members with the planner or jobs save event documents.
   if(path.startsWith('/api/google/'))return guarded(async()=>{
     if(method==='GET'&&path==='/api/google/connect'&&owner)return connectRedirect(env,url);
     if(method==='GET'&&path==='/api/google/callback'&&owner)return finishConnect(req,env,url,email);
     if(method==='GET'&&path==='/api/google/status'){
       const ref=url.searchParams.get('ref')||'';
-      return json({...await googleStatus(env),folderLink:/^(plan|job):\d{1,20}$/.test(ref)?await eventFolderLink(env,ref):''});
+      return json({...await googleStatus(env),folderLink:DRIVE_REF.test(ref)?await eventFolderLink(env,ref):''});
     }
     if(method==='POST'&&path==='/api/google/disconnect'){
       const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -110,8 +115,8 @@ async function api(req,env,url,email,owner){
     }
     if(method==='POST'&&path==='/api/google/save'){
       const item=await readJson(req,3_500_000);
-      const area=String(item?.ref||'').startsWith('job:')?'jobs':'plans';
-      const denied=writeCheck(req,url,owner||(member&&(who.write.has(area)||who.write.has('plans'))));if(denied)return denied;
+      const r0=String(item?.ref||''),area=r0.startsWith('job:')?'jobs':r0.startsWith('show:')?'shows':'plans';
+      const denied=writeCheck(req,url,owner||(member&&(who.write.has(area)||(area!=='shows'&&who.write.has('plans')))));if(denied)return denied;
       return json(await saveToDrive(env,item));
     }
     return reply('Not found',404);

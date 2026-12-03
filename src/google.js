@@ -11,7 +11,11 @@ const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email';
 const ROOT_NAME = 'HD Events HQ';
 const FOLDER = 'application/vnd.google-apps.folder';
 const AS = {doc: 'application/vnd.google-apps.document', sheet: 'application/vnd.google-apps.spreadsheet'};
-const SUBFOLDERS = ['Safety documents', 'Checklist & suppliers', 'Certificates & uploads', 'Site map & posters', 'Compliance pack', 'Job paperwork'];
+const SUBFOLDERS = ['Safety documents', 'Checklist & suppliers', 'Certificates & uploads', 'Site map & posters', 'Compliance pack', 'Job paperwork', 'Show files'];
+// Show designs not linked to a job get their own folder: HD Events HQ › Show designs › design name.
+const SHOWS_NAME = 'Show designs';
+// Files uploaded exactly as made (no conversion): QLC+ workspaces, desk scenes, CSV.
+const RAW_TYPES = {'.qxw': 'application/xml', '.scn': 'text/plain', '.csv': 'text/csv'};
 
 const fail = (msg, status = 400) => Object.assign(Error(msg), {status});
 const redirectUri = (url) => url.origin + '/api/google/callback';
@@ -112,6 +116,10 @@ async function ensureFolder(env, token, rowName, name, parent) {
 async function eventFolder(env, token, g, ref, title, year) {
   const root = await ensureFolder(env, token, 'gfolder:root', ROOT_NAME, null);
   if (g.root !== root) await putRow(env, 'google', {...g, root});
+  if (ref.startsWith('show:')) {
+    const shows = await ensureFolder(env, token, 'gfolder:shows', SHOWS_NAME, root);
+    return ensureFolder(env, token, 'gfolder:' + ref, title, shows);
+  }
   const yearId = await ensureFolder(env, token, 'gfolder:year:' + year, String(year), root);
   return ensureFolder(env, token, 'gfolder:' + ref, title, yearId);
 }
@@ -124,10 +132,10 @@ function multipart(meta, type, bytes) {
   return {body, type: 'multipart/related; boundary=' + boundary};
 }
 
-const REF = /^(plan|job):\d{1,20}$/;
+export const REF = /^(plan|job|show):\d{1,20}$/;
 const clean = (s, max = 150) => String(s || '').replace(/[\u0000-\u001f\\/]/g, ' ').trim().slice(0, max);
 
-// Save one item into an event's folder. item: {ref, title, year, sub, name, as: 'doc'|'sheet'|'file', html|csv|fileUrl}
+// Save one item into an event's folder. item: {ref, title, year, sub, name, as: 'doc'|'sheet'|'raw'|'file', html|csv|text|fileUrl}
 export async function saveToDrive(env, item) {
   if (!REF.test(item?.ref || '')) throw fail('Unknown event');
   const title = clean(item.title) || 'Untitled event', name = clean(item.name, 200);
@@ -141,6 +149,12 @@ export async function saveToDrive(env, item) {
     bytes = new TextEncoder().encode(text);
     type = item.as === 'doc' ? 'text/html; charset=UTF-8' : 'text/csv; charset=UTF-8';
     meta.mimeType = AS[item.as];
+  } else if (item.as === 'raw') {
+    const ext = (/\.[a-z0-9]+$/i.exec(name)?.[0] || '').toLowerCase();
+    if (!RAW_TYPES[ext]) throw fail('Unknown kind of file');
+    if (typeof item.text !== 'string' || item.text.length > 3_000_000) throw fail('File missing or too large');
+    bytes = new TextEncoder().encode(item.text);
+    type = RAW_TYPES[ext] + '; charset=UTF-8';
   } else if (item.as === 'file') {
     if (!env.FILES || !FILE_PATH.test(item.fileUrl || '')) throw fail('Unknown file');
     const obj = await env.FILES.get(item.fileUrl.slice(7));

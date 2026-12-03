@@ -3,3 +3,4 @@ node_modules/
 .dev.vars
 *.backup.json
 *.log
+preview-drive/

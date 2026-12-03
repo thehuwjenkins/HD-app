@@ -107,6 +107,18 @@ test('off-site copy: data file into Backups, every stored file copied once, only
   assert.equal([...files.values()].filter((f) => /^HQ data /.test(f.name)).length, OFFSITE_KEEP);
 });
 
+test('show files: QLC+ and scene files upload as made; unlinked designs go under Show designs', async () => {
+  const before = files.size;
+  const q = await saveToDrive(env, {ref: 'show:77', title: 'Starter rig', sub: 'Show files', name: 'Starter rig.qxw', as: 'raw', text: '<?xml version="1.0"?><Workspace/>'});
+  const added = [...files.values()].slice(before).map((f) => f.name);
+  assert.deepEqual(added, ['Show designs', 'Starter rig', 'Show files', 'Starter rig.qxw']);
+  assert.equal(files.get(q.id).mimeType, undefined, 'not converted to a Google Doc');
+  const scn = await saveToDrive(env, {ref: 'plan:42', title: 'Beach Fest', year: '2027', sub: 'Show files', name: 'Band.scn', as: 'raw', text: '#4.0#'});
+  assert.equal(files.get(scn.id).name, 'Band.scn');
+  await assert.rejects(saveToDrive(env, {ref: 'show:77', title: 'x', sub: 'Show files', name: 'run.exe', as: 'raw', text: 'x'}), /Unknown kind/);
+  await assert.rejects(saveToDrive(env, {ref: 'show:77', title: 'x', sub: 'Show files', name: 'a.qxw', as: 'raw'}), /missing/);
+});
+
 test('disconnect revokes and forgets the connection', async () => {
   await disconnect(env);
   assert.ok(calls.some((c) => c.url.startsWith('https://oauth2.googleapis.com/revoke')));
