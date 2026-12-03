@@ -161,7 +161,7 @@ function sendToClient(id, kind, why = "") {
       <label class="wide"><span class="muted">Message</span><textarea class="field" id="sendBody" rows="11">${esc(body)}</textarea></label>
     </div>
     ${viaGmail ? `<p class="hint">Sends from <b>${esc(driveInfo.account)}</b> through Gmail; it appears in your Sent folder and the client's replies show on this job.</p>` : me.owner && driveInfo?.connected ? `<p class="hint">To send straight from HQ, reconnect Google under Branding and allow Gmail.</p>` : ""}
-    <p class="hint">The link opens a page with the ${kind === "quote" ? "quote, which the client can save as a PDF and accept online. When they accept, the job is booked, the invoice is created and the picking list is ready, automatically." : "invoice and your bank details. The client can save it as a PDF."}</p>
+    <p class="hint">The link opens a page with the ${kind === "quote" || (kind === "reminder" && !(j.acceptedAt && j.invoiceNo)) ? "quote, which the client can save as a PDF and accept online. When they accept, the job is booked, the invoice is created and the picking list is ready, automatically." : "invoice and your bank details. The client can save it as a PDF."}</p>
     <div class="toolbar">
       ${viaGmail ? `<button class="btn" id="sendGmailBtn" onclick="sendViaGmailApi(${id},'${kind}')">Send now</button>` : ""}
       <button class="btn ${viaGmail ? "secondary" : ""}" onclick="sendVia('gmail',${id},'${kind}')">Open in Gmail</button>

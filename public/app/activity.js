@@ -35,9 +35,9 @@ function activityTags(j) {
   const sent = kind === "invoice" ? j.invoiceSentAt : j.quoteSentAt;
   const seen = v[kind];
   const out = [];
-  if (seen) out.push(`<button class="tag info act-tag" onclick="event.stopPropagation();openActivity(${j.id})" title="Opened ${seen.visits} time${seen.visits === 1 ? "" : "s"}, last on ${esc(seen.device)}${seen.place ? " in " + esc(seen.place) : ""}">👁 ${kind === "invoice" ? "Invoice" : "Quote"} opened ${seen.visits > 1 ? seen.visits + "× · " : ""}${actAgo(seen.last)}</button>`);
+  if (seen) out.push(`<button class="tag info act-tag" onclick="event.stopPropagation();openActivity(${j.id})" title="Opened ${seen.visits} time${seen.visits === 1 ? "" : "s"}, last on ${esc(seen.device)}${seen.place ? " in " + esc(seen.place) : ""}">👁 Opened ${seen.visits > 1 ? seen.visits + "× · " : ""}${actAgo(seen.last)}</button>`);
   else if (sent && !(kind === "invoice" && j.paidAt) && !(kind === "quote" && j.acceptedAt)) out.push(`<button class="tag warning act-tag" onclick="event.stopPropagation();openActivity(${j.id})">Not opened yet</button>`);
-  if (m?.replied) out.push(`<button class="tag success act-tag" onclick="event.stopPropagation();openActivity(${j.id})">✉ Client replied ${actAgo(m.lastIn)}</button>`);
+  if (m?.replied) out.push(`<button class="tag success act-tag" onclick="event.stopPropagation();openActivity(${j.id})">✉ Replied ${actAgo(m.lastIn)}</button>`);
   return out.join("");
 }
 
