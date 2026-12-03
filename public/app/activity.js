@@ -1,0 +1,157 @@
+// Client activity: when quotes and invoices are opened, emails sent from HQ through Gmail and the client's
+// replies, and the follow-ups due (unopened quotes, quotes about to expire, invoices past due).
+let hqAct = null, hqActLoading = false, hqActAt = 0;
+async function loadActivity(force = false) {
+  if (hqActLoading || (!force && hqAct && Date.now() - hqActAt < 120000)) return hqAct;
+  hqActLoading = true;
+  try {
+    const r = await fetch("/api/activity");
+    if (r.ok) {
+      const before = JSON.stringify(hqAct);
+      hqAct = await r.json();
+      hqActAt = Date.now();
+      if (JSON.stringify(hqAct) !== before) render();
+    }
+  } catch {}
+  hqActLoading = false;
+  return hqAct;
+}
+// First load shortly after the app opens, then every 2 minutes while the tab is open.
+setTimeout(() => loadActivity(true), 400);
+setInterval(() => document.visibilityState === "visible" && loadActivity(true), 120000);
+
+const actAgo = (iso) => {
+  const m = Math.round((Date.now() - Date.parse(iso)) / 60000);
+  if (m < 2) return "just now";
+  if (m < 60) return m + " min ago";
+  if (m < 1440) return Math.round(m / 60) + " h ago";
+  return fmtDay(iso.slice(0, 10), { day: "numeric", month: "short" });
+};
+// Tags for a job card: opened (or not yet) and whether the client has replied.
+function activityTags(j) {
+  if (!hqAct) return "";
+  const v = hqAct.views?.[String(j.id)] || {}, m = hqAct.mail?.[String(j.id)];
+  const kind = j.acceptedAt && j.invoiceNo ? "invoice" : "quote";
+  const sent = kind === "invoice" ? j.invoiceSentAt : j.quoteSentAt;
+  const seen = v[kind];
+  const out = [];
+  if (seen) out.push(`<button class="tag info act-tag" onclick="event.stopPropagation();openActivity(${j.id})" title="Opened ${seen.visits} time${seen.visits === 1 ? "" : "s"}, last on ${esc(seen.device)}${seen.place ? " in " + esc(seen.place) : ""}">👁 ${kind === "invoice" ? "Invoice" : "Quote"} opened ${seen.visits > 1 ? seen.visits + "× · " : ""}${actAgo(seen.last)}</button>`);
+  else if (sent && !(kind === "invoice" && j.paidAt) && !(kind === "quote" && j.acceptedAt)) out.push(`<button class="tag warning act-tag" onclick="event.stopPropagation();openActivity(${j.id})">Not opened yet</button>`);
+  if (m?.replied) out.push(`<button class="tag success act-tag" onclick="event.stopPropagation();openActivity(${j.id})">✉ Client replied ${actAgo(m.lastIn)}</button>`);
+  return out.join("");
+}
+
+// The job's activity: every visit to the client link, and the email conversation.
+async function openActivity(id) {
+  const j = db.jobs.find((x) => x.id === id);
+  if (!j) return;
+  $("actDialog")?.remove();
+  const root = document.createElement("div");
+  root.className = "modal";
+  root.id = "actDialog";
+  root.innerHTML = `<div class="panel"><p class="muted">Loading activity…</p></div>`;
+  document.body.appendChild(root);
+  let d;
+  try {
+    const r = await fetch("/api/activity/job?id=" + encodeURIComponent(id));
+    if (!r.ok) throw Error(await r.text());
+    d = await r.json();
+  } catch (e) {
+    root.innerHTML = `<div class="panel"><p class="danger">Could not load activity: ${esc(e.message)}</p><button class="btn secondary" onclick="$('actDialog').remove()">Close</button></div>`;
+    return;
+  }
+  const items = [
+    ...d.views.map((v) => ({ at: v.first, html: `<b>👁 ${v.kind === "invoice" ? "Invoice" : "Quote"} opened</b><div class="muted">${esc(v.device || "")}${v.place ? " · " + esc(v.place) : ""}${v.hits > 1 ? " · looked " + v.hits + " times in this visit, until " + hqWhen(v.last) : ""}</div>` })),
+    ...d.mail.map((m) => ({ at: m.at, html: `<b>${m.direction === "in" ? "✉ Reply from " + esc(m.fromAddr) : "➜ Sent to " + esc(m.toAddr)}</b> <span class="tag">${esc(m.kind === "reply" ? "reply" : m.kind)}</span><div>${esc(m.subject)}</div><div class="muted">${esc(m.snippet)}</div>` })),
+  ].sort((a, b) => b.at.localeCompare(a.at));
+  const gmailSearch = "https://mail.google.com/mail/u/0/#search/" + encodeURIComponent('"' + j.title + '"');
+  root.innerHTML = `<div class="panel act-dialog"><div class="line"><h2 style="margin:0">Activity · ${esc(j.title)}</h2><button class="btn small ghost" onclick="$('actDialog').remove()">Close</button></div>
+    <p class="hint">A view is counted when the client's quote or invoice page has been on their screen for a few seconds. Your own previews aren't counted. Replies are picked up from Gmail every 10 minutes.</p>
+    <div class="toolbar">${me.owner ? `<button class="btn small" onclick="$('actDialog').remove();sendToClient(${id},'reminder')">Send a reminder</button><button class="btn small secondary" onclick="checkMailNow(this,${id})">Check for replies now</button>` : ""}<a class="btn small secondary" href="${esc(gmailSearch)}" target="_blank" rel="noopener">Open in Gmail</a></div>
+    ${items.length ? items.map((x) => `<div class="line act-row"><div>${x.html}</div><div class="muted" style="white-space:nowrap">${hqWhen(x.at)}</div></div>`).join("") : '<p class="muted">Nothing yet. Activity shows here once the quote or invoice is sent.</p>'}
+  </div>`;
+}
+async function checkMailNow(btn, id) {
+  btn.disabled = true;
+  btn.textContent = "Checking…";
+  try {
+    const r = await fetch("/api/mail/check", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) throw Error(await r.text());
+    const d = await r.json();
+    toast(d.added ? d.added + " new email" + (d.added === 1 ? "" : "s") + " found" : "No new replies");
+    await loadActivity(true);
+    if (id) openActivity(id);
+  } catch (e) {
+    alert("Could not check Gmail: " + e.message);
+    btn.disabled = false;
+  }
+}
+
+// Send through Gmail from the owner's address (used by the send dialog).
+async function sendViaGmailApi(id, kind) {
+  const btn = $("sendGmailBtn");
+  const payload = { jobId: id, kind, to: $("sendTo").value.trim(), subject: $("sendSubject").value, body: $("sendBody").value };
+  if (btn) { btn.disabled = true; btn.textContent = "Sending…"; }
+  try {
+    const r = await fetch("/api/mail/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    if (!r.ok) throw Error(await r.text());
+  } catch (e) {
+    if (btn) { btn.disabled = false; btn.textContent = "Send now"; }
+    return alert("Not sent: " + e.message);
+  }
+  markSent(id, kind === "reminder" ? "reminder" : kind, payload.to);
+  toast(kind === "reminder" ? "Reminder sent" : kind === "quote" ? "Quote sent. You'll see here when it's opened." : "Invoice sent. You'll see here when it's opened.");
+  loadActivity(true);
+}
+
+// Follow-ups due: quotes sent 3+ days ago and not opened, quotes expiring within 5 days, invoices past due.
+// Each is left off for 3 days after a reminder.
+function followUps(today = todayKey()) {
+  const out = [];
+  const recentlyChased = (j) => {
+    const r = hqAct?.mail?.[String(j.id)]?.lastReminder;
+    return r && Date.now() - Date.parse(r) < 3 * 86400000;
+  };
+  for (const j of db.jobs) {
+    if (recentlyChased(j)) continue;
+    const v = hqAct?.views?.[String(j.id)] || {};
+    if (j.quoteSentAt && !j.acceptedAt && ["quote", "enquiry"].includes(stageOf(j))) {
+      const sent = j.quoteSentAt.slice(0, 10), expires = addDays(sent, 30), days = Math.round((Date.parse(today) - Date.parse(sent)) / 86400000);
+      if (expires < today) continue;
+      if (!v.quote && days >= 3) out.push({ j, why: "unopened", text: `Quote not opened · sent ${days} days ago` });
+      else if (addDays(today, 5) >= expires) out.push({ j, why: "expiring", text: `Quote expires ${fmtDay(expires, { day: "numeric", month: "short" })}${v.quote ? " · opened " + v.quote.visits + "×" : ""}` });
+    }
+    if (me.money && j.invoiceNo && j.invoiceSentAt && !j.paidAt && j.invoiceDate) {
+      const due = addDays(j.invoiceDate, Number(db.company?.paymentDays) || 30);
+      if (due <= addDays(today, 1) && !paymentStatus(j, { vatRegistered: !!db.company?.vatNumber, company: db.company || {} }).fully)
+        out.push({ j, why: due < today ? "overdue" : "due", text: due < today ? `Invoice ${j.invoiceNo} overdue since ${fmtDay(due, { day: "numeric", month: "short" })}${v.invoice ? "" : " · not opened"}` : `Invoice ${j.invoiceNo} due ${due === today ? "today" : "tomorrow"}` });
+    }
+  }
+  return out;
+}
+function followUpPanel() {
+  if (!me.owner) return "";
+  const list = followUps();
+  if (!hqAct) return "";
+  return panel("Follow-ups", list.length
+    ? list.slice(0, 8).map((f) => `<div class="line"><div><b>${esc(f.j.title)}</b><div class="muted">${esc(f.j.client || "")} · ${esc(f.text)}</div></div><button class="btn small" onclick="sendToClient(${f.j.id},'reminder','${f.why}')">Send reminder</button></div>`).join("") + (list.length > 8 ? `<p class="muted">and ${list.length - 8} more</p>` : "")
+    : '<p class="muted">Nothing to chase. Quotes not opened after 3 days, quotes about to expire and invoices past due show here.</p>');
+}
+// The reminder wording for each kind of follow-up.
+function reminderText(j, why, link, c, co) {
+  const hi = "Hello" + (c.name ? " " + c.name.split(" ")[0] : "") + ",";
+  const total = money(quoteSummary(j, { vatRegistered: !!db.company?.vatNumber }).gross);
+  if (j.invoiceNo && j.acceptedAt)
+    return {
+      subject: `Re: Invoice ${j.invoiceNo}: ${j.title}`,
+      body: `${hi}\n\nA quick reminder that invoice ${j.invoiceNo} for ${j.title} (${total}) is ${why === "overdue" ? "now overdue" : "due very soon"}. You can view it and pay here:\n${link}\n\nPlease use ${j.invoiceNo} as the payment reference. If it's already been paid, thank you, and please ignore this email.\n\nKind regards,\n${co}`,
+    };
+  const expires = j.quoteSentAt ? fmtDay(addDays(j.quoteSentAt.slice(0, 10), 30), { day: "numeric", month: "long" }) : "";
+  return {
+    subject: `Re: Quotation: ${j.title}`,
+    body:
+      why === "expiring"
+        ? `${hi}\n\nJust a reminder that your quotation for ${j.title} (${total}) is valid until ${expires}. If you'd like to go ahead, you can accept it online here:\n${link}\n\nHappy to adjust anything or answer any questions.\n\nKind regards,\n${co}`
+        : `${hi}\n\nI just wanted to check our quotation for ${j.title} reached you. You can view it and accept it online here:\n${link}\n\nIf anything needs changing, just reply to this email.\n\nKind regards,\n${co}`,
+  };
+}

@@ -6,6 +6,8 @@ import {quoteSummary, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus}
 import {stripeReady, cardCharge, createCheckout, rememberSession, confirmSessions} from './payments.js';
 import {escapeText as e} from './pages.js';
 import {sameSite} from './crew.js';
+import {recordView} from './tracking.js';
+import {notifyOwner} from './gmail.js';
 
 export const TOKEN = /^[0-9a-f]{40}$/;
 export const QUOTE_DAYS = 30;
@@ -136,7 +138,7 @@ export function acceptedJob(state, job, by, via) {
 }
 
 export async function handleClientLink(req, env, url) {
-  const m = /^\/q\/([0-9a-f]{40})(?:\/(accept|pay|paid|terms|doc\/(\d{1,2})))?$/.exec(url.pathname);
+  const m = /^\/q\/([0-9a-f]{40})(?:\/(accept|pay|paid|terms|seen|doc\/(\d{1,2})))?$/.exec(url.pathname);
   if (url.pathname === '/q/logo.png') return null; // served by the worker from the bundled files
   if (!m) return page(shell('Not found', '<p>This link is not valid.</p>'), 404);
   const [, token, path, docNo] = m;
@@ -149,6 +151,16 @@ export async function handleClientLink(req, env, url) {
     if (!job) return page(shell('Not found', '<p>This quote link is no longer active. Please contact HD Events.</p>'), 404);
     const back = (q = '') => Response.redirect(url.origin + '/q/' + token + q, 303);
     if (action === 'terms') return job.termsAgreed ? page(termsPage(state, job)) : back();
+    // The page's "seen" ping: record the view; tell the owner the first time a quote or invoice is opened.
+    if (action === 'seen') {
+      const kind = job.acceptedAt && job.invoiceNo ? 'invoice' : 'quote';
+      const v = await recordView(env, req, job.id, kind).catch(() => ({}));
+      if (v.first) {
+        const what = kind === 'invoice' ? 'Invoice ' + job.invoiceNo : 'Quote';
+        await notifyOwner(env, `${what} opened: ${job.title}`, `${job.client || 'The client'} has just opened the ${kind} for ${job.title}.\n\nOpen HQ: ${url.origin}/#Pipeline`);
+      }
+      return new Response(null, {status: 204, headers: {'cache-control': 'no-store'}});
+    }
     if (action === 'doc') {
       const d = clientDocs(state.company || {}).find((x) => x.i === Number(docNo));
       if (!job.invoiceNo || !paymentStatus(job, {vatRegistered: !!state.company?.vatNumber, company: state.company || {}}).fully || !d || !env.FILES) return page(shell('Not available', '<p>This document is available once the invoice is paid.</p>'), 404);
@@ -177,7 +189,9 @@ export async function handleClientLink(req, env, url) {
         ({state} = await loadState(env)); job = findJob(state, token);
       }
       const msg = url.searchParams.get('accepted') ? 'Thank you. Your acceptance has been recorded.' : url.searchParams.get('paid') ? (paymentStatus(job, {vatRegistered: !!state.company?.vatNumber, company: state.company || {}}).fully ? 'Thank you. Your payment has been received.' : 'Thank you. If your card payment went through it will show here within a few minutes.') : '';
-      return page(render(state, job, msg));
+      // A view is counted when the page has been on screen for 2.5 s (not for HQ's own preview).
+      const ping = `<script>(function(){if(/[?&]preview=1/.test(location.search))return;var done=false;function go(){if(done||document.visibilityState!=='visible')return;done=true;new Image().src=location.pathname.replace(/\\/$/,'')+'/seen?t='+Date.now();}function wait(){setTimeout(go,2500);}if(document.visibilityState==='visible')wait();document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')wait();});})();</script>`;
+      return page(render(state, job, msg).replace('</body>', ping + '</body>'));
     }
     if (req.method !== 'POST' || !sameSite(req, url)) return page('Forbidden', 403);
     if (job.acceptedAt) return Response.redirect(url.origin + '/q/' + token, 303);

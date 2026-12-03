@@ -31,7 +31,7 @@ function driveReady() {
   const q = new URLSearchParams(location.search).get("google");
   if (!q) return;
   history.replaceState(null, "", location.pathname + location.hash);
-  const msg = { connected: "Google Drive connected", cancelled: "Google Drive was not connected (cancelled)", expired: "That took too long. Press Connect Google Drive again.", "no-refresh": "Google didn't give a lasting connection. Press Connect Google Drive again." }[q];
+  const msg = { connected: "Google connected", cancelled: "Google Drive was not connected (cancelled)", expired: "That took too long. Press Connect Google Drive again.", "no-refresh": "Google didn't give a lasting connection. Press Connect Google Drive again." }[q];
   setTimeout(() => msg && (q === "connected" ? toast(msg) : alert(msg)), 600);
 })();
 
@@ -45,12 +45,16 @@ function drivePanel() {
     : !d.configured
       ? '<p class="hint">Google isn\'t set up on the server yet (it needs the Google client ID and secret).</p>'
       : d.connected
-        ? `<p><span class="tag success">Connected</span> ${d.account ? "as <b>" + esc(d.account) + "</b>" : ""}${d.connectedAt ? ' <span class="muted">since ' + esc(hqWhen(d.connectedAt)) + "</span>" : ""}</p>
+        ? `${d.needsReconnect ? `<div class="load-warn"><b>Reconnect to switch on Gmail and Calendar.</b> HQ can then send quotes, invoices and reminders from ${esc(d.account || "your account")}, file the client's replies on each job, and put booked jobs on your Google Calendar with the crew invited. <a class="btn small" href="/api/google/connect">Reconnect Google</a></div>` : ""}
+           ${me.email && d.account && d.account.toLowerCase() !== String(me.email).toLowerCase() ? `<p class="load-warn">Connected as ${esc(d.account)}. Emails from HQ are sent from this address. To send from ${esc(me.email)}, disconnect and connect again signed in as ${esc(me.email)}.</p>` : ""}
+           <p>${["Drive", d.gmailSend && "Sending email", d.gmailRead && "Replies", d.calendar && "Calendar"].filter(Boolean).map((x) => `<span class="tag success">${x}</span>`).join(" ")}</p>
+           ${d.calendar ? '<p class="hint">Booked jobs go on your Google Calendar within 10 minutes, and crew who accepted the job are invited (they get an email from Google, and an update if times change).</p><div class="toolbar"><button class="btn small secondary" onclick="syncCalendarNow(this)">Update calendar now</button></div>' : ""}
+           <p><span class="tag success">Connected</span> ${d.account ? "as <b>" + esc(d.account) + "</b>" : ""}${d.connectedAt ? ' <span class="muted">since ' + esc(hqWhen(d.connectedAt)) + "</span>" : ""}</p>
            <p class="hint">Each event gets a folder in <b>My Drive › HD Events HQ › year › event</b>. Use <b>Save to Drive</b> on an event plan or a job. The app can only see files it created, not the rest of your Drive.</p>
            <div class="toolbar">${d.rootLink ? `<a class="btn small secondary" href="${esc(d.rootLink)}" target="_blank" rel="noopener">Open HD Events HQ folder</a>` : ""}<button class="btn small danger" onclick="disconnectDrive()">Disconnect</button></div>`
         : `<p class="hint">Connect your Google Drive so each event gets its own folder with its safety documents (as Google Docs), checklist and suppliers (as Google Sheets), certificates, posters and job paperwork. The app can only see files it creates.</p>
            <a class="btn" href="/api/google/connect">Connect Google Drive</a>`;
-  return panel("Google Drive", body);
+  return panel("Google Workspace", body);
 }
 async function disconnectDrive() {
   if (!confirm("Disconnect Google Drive?\n\nFiles already in your Drive stay there. Saving to Drive stops until you connect again.")) return;
@@ -190,4 +194,15 @@ function driveButtons(ref, saveCall, withFolder = false) {
   }
   const link = withFolder && driveFolders[ref];
   return `<button class="btn small secondary" onclick="${saveCall}">Save to Drive</button>${link ? `<a class="btn small ghost" href="${esc(link)}" target="_blank" rel="noopener">Open Drive folder</a>` : ""}`;
+}
+
+async function syncCalendarNow(btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/calendar/sync", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) throw Error(await r.text());
+    const d = await r.json();
+    toast(d.skipped ? "Calendar isn't connected yet" : d.changed ? d.changed + " calendar event" + (d.changed === 1 ? "" : "s") + " updated" + (d.pending ? ", " + d.pending + " more next run" : "") : "Calendar already up to date");
+  } catch (e) { alert("Could not update the calendar: " + e.message); }
+  btn.disabled = false;
 }

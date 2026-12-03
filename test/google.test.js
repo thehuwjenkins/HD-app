@@ -38,11 +38,11 @@ globalThis.fetch = async (url, init = {}) => {
 const env = {DB: makeD1(), FILES: makeR2(), GOOGLE_CLIENT_ID: 'cid.apps.googleusercontent.com', GOOGLE_CLIENT_SECRET: 'shh'};
 const url = new URL('https://hq.example/api/google/connect');
 
-test('connect sends the owner to Google with drive.file only, and remembers a state cookie', async () => {
+test('connect asks Google for Drive (own files), Gmail send + read, and Calendar events, and remembers a state cookie', async () => {
   const r = connectRedirect(env, url);
   const to = new URL(r.headers.get('location'));
   assert.equal(to.host, 'accounts.google.com');
-  assert.equal(to.searchParams.get('scope'), 'https://www.googleapis.com/auth/drive.file openid email');
+  assert.equal(to.searchParams.get('scope'), 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly https://www.googleapis.com/auth/calendar.events openid email');
   assert.equal(to.searchParams.get('redirect_uri'), 'https://hq.example/api/google/callback');
   assert.match(r.headers.get('set-cookie'), /hq_google_state=[0-9a-f]{32}; .*HttpOnly/);
 });

@@ -73,6 +73,7 @@ function jobStatusTags(j) {
   const st = stageOf(j);
   return [
     st === "quote" && j.acceptedAt ? `<span class="tag success">Accepted ${d(j.acceptedAt)}: book it</span>` : st === "quote" && j.quoteSentAt ? `<span class="tag">Quote sent ${d(j.quoteSentAt)}</span>` : "",
+    typeof activityTags === "function" ? activityTags(j) : "",
     j.invoiceNo && me.money && (j.invoiceSentAt || (j.payments || []).length || j.paidAt) ? paymentTag(j) : j.paidAt ? `<span class="tag success">${esc(j.invoiceNo || "Invoice")} paid</span>` : j.invoiceNo ? `<span class="tag ${j.invoiceSentAt ? "" : "warning"}">${esc(j.invoiceNo)}${j.invoiceSentAt ? " sent · awaiting payment" : " not sent"}</span>` : "",
   ].join("");
 }
@@ -127,9 +128,10 @@ function ensureQuoteLink(j) {
   return clientLink(j);
 }
 // The "email the client" window: To, subject and message filled in, with the client's link.
-function sendToClient(id, kind) {
+function sendToClient(id, kind, why = "") {
   const j = db.jobs.find((x) => x.id === id);
   if (!j) return;
+  if (!driveInfo && !driveLoading) loadDrive().then(() => $("sendDialog") && sendToClient(id, kind, why)); // to offer "Send now" through Gmail
   if (kind === "invoice" && !j.invoiceNo) {
     if (["enquiry", "quote"].includes(stageOf(j)) && !confirm(`${j.title} hasn't been accepted yet. Normally the invoice is created when the quote is accepted.\n\nCreate invoice ${nextInvoiceNo(db.jobs)} now anyway?`)) return;
     j.invoiceNo = nextInvoiceNo(db.jobs);
@@ -140,27 +142,32 @@ function sendToClient(id, kind) {
   const c = db.clients.find((x) => String(x.id) === String(j.clientId)) || {};
   const co = db.company?.name || "HD Events";
   const total = money(quoteSummary(j, { vatRegistered: !!db.company?.vatNumber }).gross);
-  const subject = kind === "quote" ? `Quotation: ${j.title}` : `Invoice ${j.invoiceNo}: ${j.title}`;
-  const body =
+  let subject = kind === "quote" ? `Quotation: ${j.title}` : `Invoice ${j.invoiceNo}: ${j.title}`;
+  let body =
     kind === "quote"
       ? `Hello${c.name ? " " + c.name.split(" ")[0] : ""},\n\nThank you for your enquiry. Your quotation for ${j.title}${j.start ? " (" + fmtRange(j) + ")" : ""} is ready: ${total}.\n\nYou can view it, save it as a PDF and accept it online here:\n${link}\n\nAny questions, just reply to this email.\n\nKind regards,\n${co}`
       : `Hello${c.name ? " " + c.name.split(" ")[0] : ""},\n\nThank you for booking with us. Your invoice ${j.invoiceNo} for ${j.title} (${total}) is here, with payment details:\n${link}\n\nPlease use ${j.invoiceNo} as the payment reference.\n\nKind regards,\n${co}`;
+  if (kind === "reminder") ({ subject, body } = reminderText(j, why || (j.invoiceNo && j.acceptedAt ? "overdue" : "unopened"), link, c, co));
+  const viaGmail = driveInfo?.gmailSend;
+  $("sendDialog")?.remove();
   const root = document.createElement("div");
   root.className = "modal";
   root.id = "sendDialog";
-  root.innerHTML = `<div class="panel send-dialog"><div class="line"><h2 style="margin:0">${kind === "quote" ? "Send quote" : "Send invoice"} · ${esc(j.title)}</h2><button class="btn small ghost" onclick="$('sendDialog').remove()">Close</button></div>
+  root.innerHTML = `<div class="panel send-dialog"><div class="line"><h2 style="margin:0">${kind === "quote" ? "Send quote" : kind === "reminder" ? "Send reminder" : "Send invoice"} · ${esc(j.title)}</h2><button class="btn small ghost" onclick="$('sendDialog').remove()">Close</button></div>
     ${c.email ? "" : `<p class="load-warn">This client has no email address yet. Type it below, or add it under CRM.</p>`}
     <div class="form" style="margin-top:12px">
       <label class="wide"><span class="muted">To</span><input class="field" id="sendTo" type="email" value="${esc(c.email || "")}" placeholder="client@example.com"></label>
       <label class="wide"><span class="muted">Subject</span><input class="field" id="sendSubject" value="${esc(subject)}"></label>
       <label class="wide"><span class="muted">Message</span><textarea class="field" id="sendBody" rows="11">${esc(body)}</textarea></label>
     </div>
+    ${viaGmail ? `<p class="hint">Sends from <b>${esc(driveInfo.account)}</b> through Gmail; it appears in your Sent folder and the client's replies show on this job.</p>` : me.owner && driveInfo?.connected ? `<p class="hint">To send straight from HQ, reconnect Google under Branding and allow Gmail.</p>` : ""}
     <p class="hint">The link opens a page with the ${kind === "quote" ? "quote, which the client can save as a PDF and accept online. When they accept, the job is booked, the invoice is created and the picking list is ready, automatically." : "invoice and your bank details. The client can save it as a PDF."}</p>
     <div class="toolbar">
-      <button class="btn" onclick="sendVia('gmail',${id},'${kind}')">Open in Gmail</button>
+      ${viaGmail ? `<button class="btn" id="sendGmailBtn" onclick="sendViaGmailApi(${id},'${kind}')">Send now</button>` : ""}
+      <button class="btn ${viaGmail ? "secondary" : ""}" onclick="sendVia('gmail',${id},'${kind}')">Open in Gmail</button>
       <button class="btn secondary" onclick="sendVia('mailto',${id},'${kind}')">Open in email app</button>
       <button class="btn secondary" onclick="copySend()">Copy message</button>
-      <a class="btn secondary" href="${esc(link)}" target="_blank" rel="noopener">Preview client page</a>
+      <a class="btn secondary" href="${esc(link)}?preview=1" target="_blank" rel="noopener">Preview client page</a>
       <button class="btn ghost" onclick="${kind === "quote" ? "printQuote" : "printInvoice"}(${id})">Print / PDF</button>
     </div></div>`;
   document.body.appendChild(root);
@@ -175,7 +182,11 @@ function sendVia(how, id, kind) {
       : "mailto:" + encodeURIComponent(to) + "?subject=" + encodeURIComponent(su) + "&body=" + encodeURIComponent(body);
   if (how === "gmail") window.open(url, "_blank", "noopener");
   else location.href = url;
-  // Save the email address on the client if it was typed here.
+  markSent(id, kind, to);
+  toast(kind === "quote" ? "Quote ready to send in your email. Marked as Quote sent." : kind === "reminder" ? "Reminder ready to send in your email." : "Invoice ready to send in your email.");
+}
+// After sending (from HQ or the user's email app): remember the address, stamp the job, move it on.
+function markSent(id, kind, to) {
   const j = db.jobs.find((x) => x.id === id);
   const c = db.clients.find((x) => String(x.id) === String(j.clientId));
   if (c && to && !c.email) c.email = to;
@@ -190,7 +201,6 @@ function sendVia(how, id, kind) {
   save();
   render();
   $("sendDialog")?.remove();
-  toast(kind === "quote" ? "Quote ready to send in your email. Marked as Quote sent." : "Invoice ready to send in your email.");
 }
 async function copySend() {
   const text = "To: " + $("sendTo").value + "\nSubject: " + $("sendSubject").value + "\n\n" + $("sendBody").value;

@@ -104,6 +104,7 @@ function overview() {
   <p class="hint" style="margin:0 0 6px">Pipeline · ${sum(monthBooked)} booked for ${fmtDay(f.today, { month: "long" })} (excluding VAT, not payments received) · click a stage to see its jobs</p>
   <div class="strip" aria-label="Pipeline">${STAGES.map((s) => `<button data-stage="${s}" onclick="showJobs('${s}')" title="Show ${STAGE_LABELS[s]} jobs"><b>${f.byStage[s].length}</b><span>${STAGE_LABELS[s]}</span></button>`).join("")}</div>
   ${late.length ? `<div class="cols"><div class="panel late-panel"><h2>Late returns</h2>${late.map((x) => row(`<b>${esc(x.j.title)}</b><div class="muted">${esc(lateText(x))} · ${x.items} item${x.items === 1 ? "" : "s"} still out · due back ${esc(fmtDay(String(x.j.end).slice(0, 10), { day: "numeric", month: "short" }))}</div>`, `<span class="tag danger-tag">Late</span> <button class="btn small" onclick="openBooking(${x.j.id},'in')">Book in</button>`)).join("")}</div></div>` : ""}
+  ${typeof followUpPanel === "function" ? followUpPanel() : ""}
   <div class="cols">
     ${panel("Coming up", list(f.upcoming, "No jobs from today onwards. Add one with + New job.", 8) + (f.upcoming.length ? more("upcoming", "All upcoming jobs") : ""))}
     <div>${panel("This week", list(f.thisWeek, "No jobs this week.", 5))}${panel("Next week", list(f.nextWeek, "No jobs next week.", 5))}</div>

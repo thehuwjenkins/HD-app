@@ -7,7 +7,10 @@
 // again updates the existing Drive file instead of making a copy.
 import {FILE_PATH} from './files.js';
 
-const SCOPE = 'https://www.googleapis.com/auth/drive.file openid email';
+// drive.file: only files HQ made · gmail.send + gmail.readonly: send from the owner's address and pick up replies
+// to those emails · calendar.events: booked jobs on the owner's calendar, with crew invited.
+export const SCOPES = {drive: 'https://www.googleapis.com/auth/drive.file', send: 'https://www.googleapis.com/auth/gmail.send', read: 'https://www.googleapis.com/auth/gmail.readonly', calendar: 'https://www.googleapis.com/auth/calendar.events'};
+const SCOPE = [SCOPES.drive, SCOPES.send, SCOPES.read, SCOPES.calendar, 'openid', 'email'].join(' ');
 const ROOT_NAME = 'HD Events HQ';
 const FOLDER = 'application/vnd.google-apps.folder';
 const AS = {doc: 'application/vnd.google-apps.document', sheet: 'application/vnd.google-apps.spreadsheet'};
@@ -36,11 +39,11 @@ async function open(env, sealed) {
   const [iv, data] = sealed.split('.');
   return new TextDecoder().decode(await crypto.subtle.decrypt({name: 'AES-GCM', iv: unb64(iv)}, await key(env), unb64(data)));
 }
-const getRow = async (env, name) => {
+export const getRow = async (env, name) => {
   const r = await env.DB.prepare('SELECT data FROM integrations WHERE name=?').bind(name).first();
   return r ? JSON.parse(r.data) : null;
 };
-const putRow = (env, name, data) =>
+export const putRow = (env, name, data) =>
   env.DB.prepare('INSERT INTO integrations (name,data,updated_at) VALUES (?,?,?) ON CONFLICT(name) DO UPDATE SET data=excluded.data,updated_at=excluded.updated_at').bind(name, JSON.stringify(data), new Date().toISOString()).run();
 
 // ---------- OAuth ----------
@@ -67,13 +70,15 @@ export async function finishConnect(req, env, url, by) {
   if (!cookie || cookie !== url.searchParams.get('state')) return back('expired');
   const d = await tokenRequest(env, {grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: redirectUri(url)});
   if (!d.refresh_token) return back('no-refresh');
-  await putRow(env, 'google', {refresh: await seal(env, d.refresh_token), account: emailFromIdToken(d.id_token || ''), connectedBy: by, connectedAt: new Date().toISOString()});
+  await putRow(env, 'google', {refresh: await seal(env, d.refresh_token), account: emailFromIdToken(d.id_token || ''), scopes: String(d.scope || ''), connectedBy: by, connectedAt: new Date().toISOString()});
   return back('connected');
 }
 export async function googleStatus(env) {
   if (!googleConfigured(env)) return {configured: false, connected: false};
   const g = await getRow(env, 'google');
-  return {configured: true, connected: !!g?.refresh, account: g?.account || '', connectedAt: g?.connectedAt || '', rootLink: g?.root ? folderLink(g.root) : ''};
+  const has = (k) => !!g?.refresh && String(g?.scopes || SCOPES.drive).split(' ').includes(SCOPES[k]);
+  return {configured: true, connected: !!g?.refresh, account: g?.account || '', connectedAt: g?.connectedAt || '', rootLink: g?.root ? folderLink(g.root) : '',
+    gmailSend: has('send'), gmailRead: has('read'), calendar: has('calendar'), needsReconnect: !!g?.refresh && !(has('send') && has('read') && has('calendar'))};
 }
 export async function disconnect(env) {
   const g = await getRow(env, 'google');
@@ -84,11 +89,14 @@ export async function disconnect(env) {
 }
 
 // ---------- Drive ----------
-async function accessToken(env) {
+export async function accessToken(env) {
   const g = await getRow(env, 'google');
   if (!g?.refresh) throw fail('Google Drive is not connected. Huw can connect it under Branding.', 409);
   try {
-    return {token: (await tokenRequest(env, {grant_type: 'refresh_token', refresh_token: await open(env, g.refresh)})).access_token, g};
+    const t = await tokenRequest(env, {grant_type: 'refresh_token', refresh_token: await open(env, g.refresh)});
+    // Keep the granted scopes up to date (they are listed on every token).
+    if (t.scope && t.scope !== g.scopes) { g.scopes = t.scope; await putRow(env, 'google', g); }
+    return {token: t.access_token, g};
   } catch (e) {
     if (e.status === 401) throw fail('Google Drive needs reconnecting (Google ended the connection). Huw can reconnect it under Branding.', 409);
     throw e;

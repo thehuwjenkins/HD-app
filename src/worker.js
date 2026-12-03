@@ -13,6 +13,9 @@ import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
 import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
+import {sendMail,syncReplies,mailSummary,jobMail} from './gmail.js';
+import {viewSummary,jobViews} from './tracking.js';
+import {syncCalendar} from './calendar.js';
 import {STATIC} from './static.gen.js';
 // App code, styles and logo bundled into the worker (see tools/bundle-static.mjs).
 function bundled(path){
@@ -59,7 +62,7 @@ async function api(req,env,url,email,owner){
   if(!owner&&migrated)who=whoIs(env,email,(await loadState(env)).state);
   const member=who.kind==='member';
   if(!owner&&!member)return reply('Forbidden',403);
-  if(member&&!['/api/changes','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
+  if(member&&!['/api/changes','/api/activity','/api/activity/job','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
 
   if(method==='POST'&&path==='/api/migrate'){
     const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -127,6 +130,34 @@ async function api(req,env,url,email,owner){
     if(method==='GET'){const list=url.searchParams.get('list')||'';return Object.hasOwn(LISTS,list)?json({list,name:LISTS[list],signups:await listSignups(env,list)}):reply('Unknown list',404);}
     const denied=writeCheck(req,url,owner);if(denied)return denied;
     return guarded(async()=>json({deleted:await deleteSignups(env,(await readJson(req,100_000)).ids)}));
+  }
+  // Who opened their quote or invoice, and the emails sent and received for each job.
+  if(method==='GET'&&(path==='/api/activity'||path==='/api/activity/job')){
+    if(!owner&&!who.sections?.includes('jobs'))return reply('Forbidden',403);
+    if(path==='/api/activity')return json({views:await viewSummary(env),mail:await mailSummary(env),google:await googleStatus(env).catch(()=>({}))});
+    const id=url.searchParams.get('id')||'';
+    if(!/^\d{1,20}$/.test(id))return reply('Unknown job',400);
+    return json({views:await jobViews(env,id),mail:await jobMail(env,id)});
+  }
+  // Send an email from the owner's Google Workspace address (quotes, invoices, reminders).
+  if(method==='POST'&&path==='/api/mail/send'){
+    const denied=writeCheck(req,url,owner);if(denied)return denied;
+    return guarded(async()=>{
+      const b=await readJson(req,100_000);
+      const jobId=/^\d{1,20}$/.test(String(b.jobId??''))?String(b.jobId):null;
+      const kind=['quote','invoice','reminder','other'].includes(b.kind)?b.kind:'other';
+      const {state}=await loadState(env);
+      const r=await sendMail(env,{jobId,kind,to:b.to,subject:b.subject,text:b.body,thread:kind==='reminder',fromName:state.company?.name||'HD Events',by:email});
+      return json(r);
+    });
+  }
+  if(method==='POST'&&path==='/api/mail/check'){
+    const denied=writeCheck(req,url,owner);if(denied)return denied;
+    return guarded(async()=>json(await syncReplies(env)));
+  }
+  if(method==='POST'&&path==='/api/calendar/sync'){
+    const denied=writeCheck(req,url,owner);if(denied)return denied;
+    return guarded(async()=>json(await syncCalendar(env,{force:true})));
   }
   // Card payments: whether Stripe is connected, and a manual check for payments not yet picked up.
   if(method==='GET'&&path==='/api/payments/status')return json({stripe:stripeReady(env)});
@@ -242,6 +273,12 @@ async fetch(req,env){
 },
 // Daily backup, set by the cron trigger in wrangler.toml; then the off-site copy in Google Drive.
 async scheduled(event,env,ctx){
+  // Every 10 minutes: replies on HQ's email threads, and booked jobs onto Google Calendar.
+  if(event.cron&&event.cron!=='17 2 * * *'){
+    ctx.waitUntil(syncReplies(env).catch(e=>console.error('mail sync:',e?.message)));
+    ctx.waitUntil(syncCalendar(env).catch(e=>console.error('calendar sync:',e?.message)));
+    return;
+  }
   ctx.waitUntil(runBackup(env,{kind:'daily',now:new Date(event.scheduledTime)}).then(r=>r.ok&&copyOffsite(env,{now:new Date(event.scheduledTime)})).catch(()=>{}));
   // Nightly check that the Cloudflare sign-in list still matches Staff and People & access.
   ctx.waitUntil((async()=>{if(await isMigrated(env))await syncAccess(env,(await loadState(env)).state);})().catch(()=>{}));
