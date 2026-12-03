@@ -11,6 +11,8 @@ import {notifyOwner} from './gmail.js';
 
 export const TOKEN = /^[0-9a-f]{40}$/;
 export const QUOTE_DAYS = 30;
+// Shown on quotes while not VAT registered, so bookings made now can have VAT added if registration comes first.
+export const NOT_VAT_NOTE = 'We are not currently VAT registered, so no VAT is charged. If we become VAT registered before your event, VAT at the standard rate will be added to any amount invoiced after our registration date.';
 const money = (n) => '£' + (Number(n) || 0).toLocaleString('en-GB', {minimumFractionDigits: 2, maximumFractionDigits: 2});
 const day = (s) => (s ? new Date(String(s).slice(0, 10) + 'T12:00:00Z').toLocaleDateString('en-GB', {day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC'}) : '');
 const addDays = (iso, n) => new Date(new Date(iso).getTime() + n * 86400000).toISOString();
@@ -78,7 +80,7 @@ function render(state, job, msg = '') {
   const ref = isInvoice ? job.invoiceNo : 'Ref ' + job.id;
   const rows = q.sections.map((x) => `<tr><td>${e(x.name)}${['Transport', 'Install'].includes(x.name) ? '' : ' equipment'}</td><td></td><td></td><td class="num">${money(x.total)}</td></tr>`).join('')
     + (q.crew.length ? '<tr class="cat"><td colspan="4">Crew</td></tr>' + q.crew.map((k) => `<tr><td>${e(k.role)}</td><td>${k.people} crew × ${k.time} ${k.unit}${k.time === 1 ? '' : 's'}</td><td class="num">${money(k.rate)} / ${k.unit}</td><td class="num">${money(k.total)}</td></tr>`).join('') : '');
-  const totals = `<table class="totals"><tbody>${q.discount ? `<tr><td>Subtotal</td><td class="num">${money(q.sub)}</td></tr><tr><td>Discount</td><td class="num">−${money(q.discount)}</td></tr>` : ''}${q.vat ? `<tr><td>Total ex VAT</td><td class="num">${money(q.net)}</td></tr><tr><td>VAT at 20%</td><td class="num">${money(q.vat)}</td></tr>` : ''}<tr class="grand"><td>${q.vat ? 'Total inc VAT' : 'Total'}</td><td class="num">${money(q.gross)}</td></tr></tbody></table>`;
+  const totals = `<table class="totals"><tbody>${q.discount ? `<tr><td>Subtotal</td><td class="num">${money(q.sub)}</td></tr><tr><td>Discount</td><td class="num">−${money(q.discount)}</td></tr>` : ''}<tr><td>Total ex VAT</td><td class="num">${money(q.net)}</td></tr>${co.vatNumber ? `<tr><td>VAT at 20%</td><td class="num">${money(q.vat)}</td></tr>` : `<tr><td>VAT (not VAT registered)</td><td class="num">${money(0)}</td></tr>`}<tr class="grand"><td>${co.vatNumber ? 'Total inc VAT' : 'Total'}</td><td class="num">${money(q.gross)}</td></tr></tbody></table>`;
   const billTo = [c.company, c.name || job.client, c.address, c.email, c.phone].filter(Boolean).map(e).join('<br>') || e(job.client || '');
   const validUntil = job.quoteSentAt ? day(addDays(job.quoteSentAt, QUOTE_DAYS)) : '';
   const due = isInvoice ? day(addDays(job.invoiceDate + 'T12:00:00Z', Number(co.paymentDays) || 30)) : '';
@@ -121,7 +123,7 @@ Please use ${e(job.invoiceNo)} as the payment reference.${co.paymentTerms ? '\n'
     <div class="title">${e(job.title)}</div>
     <div class="grid"><div><h3>${isInvoice ? 'Bill to' : 'Prepared for'}</h3>${billTo}</div><div><h3>Event</h3>${e(dateRange(job))}${job.venue ? '<br>' + e(job.venue) : ''}</div></div>
     <table><thead><tr><th>Description</th><th>Quantity</th><th class="num">Rate</th><th class="num">Total</th></tr></thead><tbody>${rows || '<tr><td colspan="4">Details to follow.</td></tr>'}</tbody></table>${totals}
-    ${isInvoice ? '' : `<div class="note">${co.vatNumber ? 'Prices include VAT at 20% where shown. ' : ''}This quotation is valid for ${QUOTE_DAYS} days. Equipment is reserved once the booking is confirmed.${co.paymentTerms ? '\n\nPayment terms: ' + e(co.paymentTerms) : ''}</div>`}
+    ${isInvoice ? '' : `<div class="note">${co.vatNumber ? 'Prices include VAT at 20% where shown. ' : NOT_VAT_NOTE + ' '}This quotation is valid for ${QUOTE_DAYS} days. Equipment is reserved once the booking is confirmed.${co.paymentTerms ? '\n\nPayment terms: ' + e(co.paymentTerms) : ''}</div>`}
     ${after}
     <div class="actions"><button class="plain" type="button" onclick="print()">Print / save as PDF</button></div>`);
 }

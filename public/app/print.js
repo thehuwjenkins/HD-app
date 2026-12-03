@@ -164,8 +164,8 @@ function billingTable(j) {
 }
 function totalsTable(t) {
   return `<table class="totals"><tbody>${t.discount ? `<tr><td>Subtotal</td><td class="num">${pMoney(t.sub)}</td></tr><tr><td>Discount</td><td class="num">−${pMoney(t.discount)}</td></tr>` : ""}
-    ${t.vat ? `<tr><td>Total ex VAT</td><td class="num">${pMoney(t.net)}</td></tr><tr><td>VAT at 20%</td><td class="num">${pMoney(t.vat)}</td></tr>` : ""}
-    <tr class="grand"><td>${t.vat ? "Total inc VAT" : "Total"}</td><td class="num">${pMoney(t.gross)}</td></tr></tbody></table>`;
+    <tr><td>Total ex VAT</td><td class="num">${pMoney(t.net)}</td></tr>${db.company?.vatNumber ? `<tr><td>VAT at 20%</td><td class="num">${pMoney(t.vat)}</td></tr>` : `<tr><td>VAT (not VAT registered)</td><td class="num">${pMoney(0)}</td></tr>`}
+    <tr class="grand"><td>${db.company?.vatNumber ? "Total inc VAT" : "Total"}</td><td class="num">${pMoney(t.gross)}</td></tr></tbody></table>`;
 }
 function billTo(j) {
   const c = jobClient(j);
@@ -180,7 +180,7 @@ function printQuote(id) {
     info = db.company || {};
   const body = `<div class="grid"><div><h3>Prepared for</h3>${billTo(j)}</div><div><h3>Event</h3>${esc(j.title)}<br>${esc(j.venue || "")}<br>${esc(fmtRange(j))}</div></div>
     <h2>Quotation</h2>${billingTable(j)}
-    <div class="note">${info.vatNumber ? "Prices include VAT at 20% where shown." : "Prices shown are the total payable."} This quotation is valid for 30 days. Equipment is reserved only once the booking is confirmed.${info.paymentTerms ? "\n\nPayment terms: " + esc(info.paymentTerms) : ""}</div>`;
+    <div class="note">${info.vatNumber ? "Prices include VAT at 20% where shown." : "We are not currently VAT registered, so no VAT is charged. If we become VAT registered before your event, VAT at the standard rate will be added to any amount invoiced after our registration date."} This quotation is valid for 30 days. Equipment is reserved only once the booking is confirmed.${info.paymentTerms ? "\n\nPayment terms: " + esc(info.paymentTerms) : ""}</div>`;
   return printDocument("Quotation", "Ref " + j.id, body, { lead: j.title });
 }
 
