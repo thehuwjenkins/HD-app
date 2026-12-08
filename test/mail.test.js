@@ -132,3 +132,40 @@ test('email: sends from the connected account, or from an address set up as "Sen
     assert.equal(await senderFor('tok', {account: 'hello@example.com'}, 'hello@example.com'), 'hello@example.com');
   } finally { globalThis.fetch = real; }
 });
+
+test('email tab: a job\'s whole conversation is read from Gmail in full, quoted text split off, with who to reply to', async () => {
+  const {jobThread, messageText} = await import('../src/gmail.js');
+  const real = globalThis.fetch;
+  const b64u = (s) => Buffer.from(s).toString('base64url');
+  try {
+    const all = 'https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/gmail.send https://www.googleapis.com/auth/gmail.readonly';
+    fakeGoogle({scopes: all});
+    const env = await connectedEnv(all);
+    await sendMail(env, {jobId: 7, kind: 'quote', to: 'c@d.com', subject: 'Quotation: Gala', text: 'Hi', fromName: 'HD Events', by: 'owner'});
+    const prev = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      if (/\/threads\/t1\?format=full/.test(String(url))) return new Response(JSON.stringify({messages: [
+        {id: 'm1', internalDate: '1765000000000', payload: {mimeType: 'text/plain', headers: [{name: 'From', value: 'HD Events <' + OWNER + '>'}, {name: 'To', value: 'Client <c@d.com>'}, {name: 'Subject', value: 'Quotation: Gala'}], body: {data: b64u('Hi, here is your quote.')}}},
+        {id: 'r1', internalDate: '1765003600000', payload: {mimeType: 'multipart/mixed', headers: [{name: 'From', value: 'Client <c@d.com>'}, {name: 'Subject', value: 'Re: Quotation: Gala'}], parts: [
+          {mimeType: 'multipart/alternative', parts: [{mimeType: 'text/plain', body: {data: b64u('Looks great, go ahead.\n\nOn Mon, 7 Dec 2026, HD Events <' + OWNER + '> wrote:\n> Hi, here is your quote.')}}, {mimeType: 'text/html', body: {data: b64u('<p>ignored</p>')}}]},
+          {mimeType: 'application/pdf', filename: 'PO-123.pdf', body: {attachmentId: 'a1'}}]}},
+      ]}), {status: 200});
+      return prev(url, init);
+    };
+    const d = await jobThread(env, 7);
+    assert.equal(d.live, true);
+    assert.equal(d.messages.length, 2);
+    assert.equal(d.messages[0].direction, 'out');
+    assert.equal(d.messages[1].direction, 'in');
+    assert.equal(d.messages[1].body, 'Looks great, go ahead.');
+    assert.match(d.messages[1].quoted, /^On Mon/);
+    assert.deepEqual(d.messages[1].files, ['PO-123.pdf']);
+    assert.deepEqual(d.reply, {to: 'c@d.com', subject: 'Re: Quotation: Gala'});
+    assert.equal(messageText({mimeType: 'text/html', body: {data: b64u('<p>Hello&nbsp;there</p><p>Bob</p>')}}).text, 'Hello there\nBob');
+    // Without Gmail reading, the short copies HQ keeps are shown instead.
+    globalThis.fetch = async () => { throw Error('offline'); };
+    const off = await jobThread(env, 7);
+    assert.equal(off.live, false);
+    assert.equal(off.messages[0].short, true);
+  } finally { globalThis.fetch = real; }
+});

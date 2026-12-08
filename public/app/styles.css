@@ -897,3 +897,54 @@ button.tag.act-tag { cursor: pointer; font-family: inherit; font-size: 11px; fon
 button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .act-dialog { max-width: 720px; }
 .act-row { align-items: flex-start; gap: 16px; }
+
+/* ---------- Job card: progress timeline and the Actions menu ---------- */
+.job-title { color: inherit; text-decoration: none; } .job-title:hover b { text-decoration: underline; }
+.job-timeline { list-style: none; display: flex; margin: 12px 0 6px; padding: 0; overflow-x: auto; scrollbar-width: none; }
+.job-timeline li { flex: 1 0 64px; position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; font-size: 11px; color: var(--muted); }
+.job-timeline li::before { content: ""; position: absolute; top: 6px; left: -50%; width: 100%; height: 2px; background: var(--border-strong); }
+.job-timeline li:first-child::before { display: none; }
+.job-timeline li.done::before { background: var(--accent); }
+.job-timeline .dot { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--border-strong); background: var(--surface); position: relative; z-index: 1; }
+.job-timeline li.done .dot { background: var(--accent); border-color: var(--accent); }
+.job-timeline li.now .dot { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 30%, transparent); }
+.job-timeline li.done .lbl { color: var(--text-2); }
+.job-timeline li.now .lbl { color: var(--text); font-weight: 700; }
+.job-timeline .lbl { margin-top: 4px; white-space: nowrap; }
+.job-timeline .when { font-size: 10px; }
+.actions-menu { position: relative; display: inline-block; }
+.actions-menu > summary { list-style: none; cursor: pointer; }
+.actions-menu > summary::-webkit-details-marker { display: none; }
+.actions-menu > .menu { position: absolute; z-index: 40; left: 0; top: calc(100% + 6px); min-width: 230px; max-width: min(320px, 86vw); max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-strong); border-radius: var(--radius-sm); box-shadow: 0 12px 32px #0000004d; padding: 6px; }
+.actions-menu .menu-group + .menu-group { border-top: 1px solid var(--border); margin-top: 4px; padding-top: 4px; }
+.actions-menu .menu-head { font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); padding: 6px 10px 2px; }
+.actions-menu .menu .btn { display: flex; width: 100%; justify-content: flex-start; text-align: left; background: transparent; border-color: transparent; color: var(--text); box-shadow: none; margin: 1px 0; min-height: 36px; }
+.actions-menu .menu .btn:hover { background: var(--surface-3); }
+.actions-menu .menu .btn.danger { color: var(--danger); }
+.actions-menu .menu .menu-group:first-child .btn:not(.secondary):not(.danger) { color: var(--accent); }
+.actions-menu .menu .hint { padding: 4px 10px; margin: 0; }
+@media (max-width: 820px) { .actions-menu > .menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; max-width: none; max-height: 75vh; } }
+
+/* ---------- Job page: tabs and the Email tab ---------- */
+.jw-tabs { display: inline-flex; gap: 4px; background: var(--surface-3); border-radius: 999px; padding: 3px; }
+.jw-tabs button { border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
+.jw-tabs button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px #0000002e; }
+.jw-tabs .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; line-height: 18px; }
+.jw-email { display: none; grid-column: 1 / -1; }
+.job-workspace.show-email > section:not(.jw-email) { display: none; }
+.job-workspace.show-email > .jw-email { display: block; }
+.mail-thread { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; max-height: 65vh; overflow-y: auto; padding-right: 4px; }
+.mail-msg { max-width: min(720px, 92%); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; background: var(--surface-2); }
+.mail-msg.out { align-self: flex-end; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }
+.mail-head { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.mail-to { font-size: 12px; }
+.mail-sub { font-weight: 600; margin-top: 4px; font-size: 14px; }
+.mail-body { white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 6px; font-size: 14px; line-height: 1.5; color: var(--text); }
+.mail-files { margin-top: 6px; display: flex; gap: 6px; flex-wrap: wrap; }
+.mail-quoted { margin-top: 6px; font-size: 12px; color: var(--muted); } .mail-quoted summary { cursor: pointer; } .mail-quoted .mail-body { color: var(--muted); font-size: 13px; }
+.mail-reply { border-top: 1px solid var(--border); padding-top: 12px; }
+.mail-reply h3 { margin: 0 0 8px; font-size: 16px; }
+.mail-reply-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 8px; }
+.mail-reply-row label { display: flex; flex-direction: column; gap: 4px; }
+.mail-reply textarea { width: 100%; }
+@media (max-width: 820px) { .mail-reply-row { grid-template-columns: 1fr; } .mail-msg { max-width: 100%; } .mail-thread { max-height: none; overflow: visible; } }

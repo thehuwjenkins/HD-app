@@ -125,3 +125,77 @@ export async function mailSummary(env) {
 export async function jobMail(env, jobId) {
   return (await env.DB.prepare("SELECT kind,direction,at,from_addr AS fromAddr,to_addr AS toAddr,subject,snippet,thread_id AS threadId FROM mail_log WHERE job_id=? AND kind<>'alert' ORDER BY at DESC LIMIT 100").bind(String(jobId)).all()).results;
 }
+
+// ---------- The email conversation on one job (the job's Email tab) ----------
+// Reads the Gmail threads HQ started for this job, in full, oldest first. Falls back to the short copies in
+// mail_log when Gmail reading isn't connected (or Gmail can't be reached).
+const b64urlText = (s) => { try { const bin = atob(String(s || '').replace(/-/g, '+').replace(/_/g, '/')); return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))); } catch { return ''; } };
+const htmlToText = (h) => decodeEntities(String(h)
+  .replace(/<(style|script|head)[\s\S]*?<\/\1>/gi, '')
+  .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|tr|li|h\d|blockquote)>/gi, '\n').replace(/<[^>]+>/g, '')
+  .replace(/&nbsp;/g, ' ')).replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+// The text of a Gmail message (plain text if there is one, else the HTML as text) and its attachment names.
+export function messageText(payload) {
+  let plain = '', html = '';
+  const files = [];
+  const walk = (p) => {
+    if (!p) return;
+    if (p.filename) { files.push(p.filename); return; }
+    if (p.mimeType === 'text/plain' && p.body?.data && !plain) plain = b64urlText(p.body.data);
+    else if (p.mimeType === 'text/html' && p.body?.data && !html) html = b64urlText(p.body.data);
+    (p.parts || []).forEach(walk);
+  };
+  walk(payload);
+  return {text: (plain || htmlToText(html)).replace(/\r\n/g, '\n').trim(), files};
+}
+// Split a reply from the earlier messages it quotes ("On … wrote:", Outlook's "From: … Sent:", "> " lines).
+export function splitQuoted(text) {
+  const t = String(text || '');
+  const marks = [/\n[ \t]*On [^\n]{0,200}(\n[^\n]{0,200})?wrote:[ \t]*\n/, /\n[ \t]*-{2,}[ \t]*Original Message[ \t]*-{2,}/i, /\n_{8,}\s*\nFrom:/, /\nFrom: [^\n]+\n(Sent|Date): /, /\n[ \t]*Ar [^\n]{0,200}(\n[^\n]{0,200})?ysgrifennodd[^\n]*:[ \t]*\n/];
+  let cut = -1;
+  for (const re of marks) { const m = ('\n' + t).match(re); if (m && (cut < 0 || m.index < cut)) cut = m.index; }
+  if (cut < 0) {
+    // Only "> " lines (and blanks) to the end: the quoted earlier message.
+    const lines = t.split('\n');
+    let i = lines.length;
+    while (i > 0 && (/^\s*>/.test(lines[i - 1]) || !lines[i - 1].trim())) i--;
+    if (i > 0 && i < lines.length && lines.slice(i).some((l) => /^\s*>/.test(l))) cut = lines.slice(0, i).join('\n').length + 1;
+  }
+  if (cut <= 0) return {body: t.trim(), quoted: ''};
+  return {body: t.slice(0, Math.max(0, cut - 1)).trim(), quoted: t.slice(Math.max(0, cut - 1)).trim()};
+}
+const addressOf = (s) => (String(s || '').match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] || String(s || '').trim()).toLowerCase();
+
+export async function jobThread(env, jobId) {
+  const id = String(jobId);
+  const {results: rows} = await env.DB.prepare("SELECT kind,direction,at,from_addr AS fromAddr,to_addr AS toAddr,subject,snippet,thread_id AS threadId,gmail_id AS gmailId FROM mail_log WHERE job_id=? AND kind<>'alert' ORDER BY at ASC LIMIT 200").bind(id).all();
+  const threads = [...new Set(rows.map((r) => r.threadId).filter(Boolean))].slice(-5);
+  let account = '', live = false, messages = [];
+  try {
+    const {token, g} = await accessToken(env);
+    account = g.account || '';
+    if (hasScope(g, 'read') && threads.length) {
+      const ours = new Set([account, ...rows.filter((r) => r.direction === 'out').map((r) => addressOf(r.fromAddr))].filter(Boolean).map((a) => a.toLowerCase()));
+      for (const t of threads) {
+        const d = await gmail(token, `/threads/${t}?format=full`);
+        for (const m of d.messages || []) {
+          const from = header(m, 'From');
+          const {text, files} = messageText(m.payload);
+          const {body, quoted} = splitQuoted(text);
+          messages.push({id: m.id, threadId: t, direction: ours.has(addressOf(from)) ? 'out' : 'in', at: new Date(Number(m.internalDate) || Date.now()).toISOString(),
+            from, to: header(m, 'To'), subject: header(m, 'Subject'), body: body.slice(0, 20000), quoted: quoted.slice(0, 20000), files});
+        }
+      }
+      live = true;
+    }
+  } catch { messages = []; live = false; }
+  if (!live) messages = rows.map((r) => ({id: r.gmailId, threadId: r.threadId, direction: r.direction, at: r.at, from: r.fromAddr, to: r.toAddr, subject: r.subject, body: r.snippet, quoted: '', files: [], short: true}));
+  const seen = new Set();
+  messages = messages.filter((m) => !m.id || (!seen.has(m.id) && seen.add(m.id))).sort((a, b) => a.at.localeCompare(b.at));
+  // Who a reply goes to: whoever last wrote in, otherwise whoever HQ last wrote to. Same subject, with "Re:".
+  const lastIn = [...messages].reverse().find((m) => m.direction === 'in');
+  const lastOut = [...messages].reverse().find((m) => m.direction === 'out');
+  const subj = (messages.find((m) => m.subject)?.subject || '').replace(/^\s*((re|fw|fwd|ateb)\s*:\s*)+/i, '');
+  return {live, account, messages,
+    reply: messages.length ? {to: lastIn ? addressOf(lastIn.from) : String(lastOut?.to || '').split(',').map(addressOf).filter(Boolean).join(', '), subject: subj ? 'Re: ' + subj : ''} : null};
+}
