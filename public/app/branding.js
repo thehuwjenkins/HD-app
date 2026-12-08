@@ -21,6 +21,7 @@ function branding() {
       ["name", "Trading name"],
       ["address", "Business address"],
       ["email", "Email"],
+      ["sendFrom", "Send emails from (the address clients see and reply to)"],
       ["phone", "Phone"],
       ["website", "Website"],
       ["approverName", "Approver for safety documents (full name)"],

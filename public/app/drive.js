@@ -45,15 +45,15 @@ function drivePanel() {
     : !d.configured
       ? '<p class="hint">Google isn\'t set up on the server yet (it needs the Google client ID and secret).</p>'
       : d.connected
-        ? `${d.needsReconnect ? `<div class="load-warn"><b>Reconnect to switch on Gmail and Calendar.</b> HQ can then send quotes, invoices and reminders from ${esc(d.account || "your account")}, file the client's replies on each job, and put booked jobs on your Google Calendar with the crew invited. <a class="btn small" href="/api/google/connect">Reconnect Google</a></div>` : ""}
-           ${me.email && d.account && d.account.toLowerCase() !== String(me.email).toLowerCase() ? `<p class="load-warn">Connected as ${esc(d.account)}. Emails from HQ are sent from this address. To send from ${esc(me.email)}, disconnect and connect again signed in as ${esc(me.email)}.</p>` : ""}
+        ? `${d.needsReconnect ? `<div class="load-warn"><b>Reconnect to switch on Gmail and Calendar.</b> HQ can then send quotes, invoices and reminders from ${esc((db.company || {}).sendFrom || d.account || "your account")}, file the client's replies on each job, and put booked jobs on your Google Calendar with the crew invited. <a class="btn small" href="/api/google/connect${(db.company || {}).sendFrom ? "?hint=" + encodeURIComponent(db.company.sendFrom) : ""}">Reconnect Google</a></div>` : ""}
+           ${d.account ? `<p class="hint">Emails from HQ are sent from <b>${esc((db.company || {}).sendFrom || d.account)}</b>${(db.company || {}).sendFrom && (db.company || {}).sendFrom.toLowerCase() !== d.account.toLowerCase() ? `, through ${esc(d.account)}'s Gmail. That needs ${esc(db.company.sendFrom)} set up in ${esc(d.account)}'s Gmail under Settings → Accounts → "Send mail as" (or reconnect signed in as ${esc(db.company.sendFrom)})` : ""}. Change it under Company details above.</p>` : ""}
            <p>${["Drive", d.gmailSend && "Sending email", d.gmailRead && "Replies", d.calendar && "Calendar"].filter(Boolean).map((x) => `<span class="tag success">${x}</span>`).join(" ")}</p>
            ${d.calendar ? '<p class="hint">Booked jobs go on your Google Calendar within 10 minutes, and crew who accepted the job are invited (they get an email from Google, and an update if times change).</p><div class="toolbar"><button class="btn small secondary" onclick="syncCalendarNow(this)">Update calendar now</button></div>' : ""}
            <p><span class="tag success">Connected</span> ${d.account ? "as <b>" + esc(d.account) + "</b>" : ""}${d.connectedAt ? ' <span class="muted">since ' + esc(hqWhen(d.connectedAt)) + "</span>" : ""}</p>
            <p class="hint">Each event gets a folder in <b>My Drive › HD Events HQ › year › event</b>. Use <b>Save to Drive</b> on an event plan or a job. The app can only see files it created, not the rest of your Drive.</p>
            <div class="toolbar">${d.rootLink ? `<a class="btn small secondary" href="${esc(d.rootLink)}" target="_blank" rel="noopener">Open HD Events HQ folder</a>` : ""}<button class="btn small danger" onclick="disconnectDrive()">Disconnect</button></div>`
         : `<p class="hint">Connect your Google Drive so each event gets its own folder with its safety documents (as Google Docs), checklist and suppliers (as Google Sheets), certificates, posters and job paperwork. The app can only see files it creates.</p>
-           <a class="btn" href="/api/google/connect">Connect Google Drive</a>`;
+           <a class="btn" href="/api/google/connect${(db.company || {}).sendFrom ? "?hint=" + encodeURIComponent(db.company.sendFrom) : ""}">Connect Google Drive</a>`;
   return panel("Google Workspace", body);
 }
 async function disconnectDrive() {

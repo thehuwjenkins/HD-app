@@ -147,7 +147,7 @@ async function api(req,env,url,email,owner){
       const jobId=/^\d{1,20}$/.test(String(b.jobId??''))?String(b.jobId):null;
       const kind=['quote','invoice','reminder','other'].includes(b.kind)?b.kind:'other';
       const {state}=await loadState(env);
-      const r=await sendMail(env,{jobId,kind,to:b.to,subject:b.subject,text:b.body,thread:kind==='reminder',fromName:state.company?.name||'HD Events',by:email});
+      const r=await sendMail(env,{jobId,kind,to:b.to,subject:b.subject,text:b.body,thread:kind==='reminder',fromName:state.company?.name||'HD Events',from:state.company?.sendFrom||'',by:email});
       return json(r);
     });
   }

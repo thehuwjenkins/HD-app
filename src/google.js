@@ -54,6 +54,8 @@ export function connectRedirect(env, url) {
   if (!googleConfigured(env)) throw fail('Google is not set up yet.', 503);
   const state = randomState();
   const q = new URLSearchParams({client_id: env.GOOGLE_CLIENT_ID, redirect_uri: redirectUri(url), response_type: 'code', scope: SCOPE, access_type: 'offline', prompt: 'consent', include_granted_scopes: 'true', state});
+  const hint = String(url.searchParams.get('hint') || '').trim();
+  if (/^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,24}$/i.test(hint)) q.set('login_hint', hint);
   return new Response(null, {status: 302, headers: {location: 'https://accounts.google.com/o/oauth2/v2/auth?' + q, 'set-cookie': `hq_google_state=${state}; Path=/api/google; Max-Age=600; HttpOnly; Secure; SameSite=Lax`, 'cache-control': 'no-store'}});
 }
 async function tokenRequest(env, body) {
@@ -70,7 +72,12 @@ export async function finishConnect(req, env, url, by) {
   if (!cookie || cookie !== url.searchParams.get('state')) return back('expired');
   const d = await tokenRequest(env, {grant_type: 'authorization_code', code: url.searchParams.get('code') || '', redirect_uri: redirectUri(url)});
   if (!d.refresh_token) return back('no-refresh');
-  await putRow(env, 'google', {refresh: await seal(env, d.refresh_token), account: emailFromIdToken(d.id_token || ''), scopes: String(d.scope || ''), connectedBy: by, connectedAt: new Date().toISOString()});
+  const account = emailFromIdToken(d.id_token || ''), prev = await getRow(env, 'google');
+  // A different Google account can't see the folders, files and calendar events the old one made
+  // (drive.file only reaches its own files), so start those afresh in the new account.
+  if (prev?.account && account && prev.account.toLowerCase() !== account.toLowerCase())
+    await env.DB.prepare("DELETE FROM integrations WHERE name LIKE 'gfolder:%' OR name LIKE 'gfile:%' OR name LIKE 'gcal:%' OR name='offsite'").run();
+  await putRow(env, 'google', {refresh: await seal(env, d.refresh_token), account, scopes: String(d.scope || ''), connectedBy: by, connectedAt: new Date().toISOString()});
   return back('connected');
 }
 export async function googleStatus(env) {

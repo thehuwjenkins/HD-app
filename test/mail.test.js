@@ -56,9 +56,9 @@ function fakeGoogle({scopes}) {
     const mm = url.match(/\/messages\/(m\d+)\?/);
     if (mm) return ok({id: mm[1], payload: {headers: [{name: 'Message-ID', value: '<' + mm[1] + '@mail.gmail.com>'}]}});
     if (/\/threads\/t1\?/.test(url)) return ok({messages: [
-      {id: 'm1', internalDate: String(Date.parse('2026-12-03T10:00:00Z')), snippet: 'Hello', payload: {headers: [{name: 'From', value: 'HD Events <' + OWNER + '>'}]}},
-      {id: 'm2', internalDate: String(Date.parse('2026-12-03T11:00:00Z')), snippet: 'Any news?', payload: {headers: [{name: 'From', value: 'HD Events <' + OWNER + '>'}]}},
-      {id: 'r1', internalDate: String(Date.parse('2026-12-03T12:00:00Z')), snippet: 'Looks great, we&#39;ll go ahead', payload: {headers: [{name: 'From', value: 'Client <c@d.com>'}, {name: 'Subject', value: 'Re: Quotation: Gala'}]}},
+      {id: 'm1', internalDate: String(Date.now() + 3600000), snippet: 'Hello', payload: {headers: [{name: 'From', value: 'HD Events <' + OWNER + '>'}]}},
+      {id: 'm2', internalDate: String(Date.now() + 2 * 3600000), snippet: 'Any news?', payload: {headers: [{name: 'From', value: 'HD Events <' + OWNER + '>'}]}},
+      {id: 'r1', internalDate: String(Date.now() + 3 * 3600000), snippet: 'Looks great, we&#39;ll go ahead', payload: {headers: [{name: 'From', value: 'Client <c@d.com>'}, {name: 'Subject', value: 'Re: Quotation: Gala'}]}},
     ]});
     throw Error('unexpected fetch ' + url);
   };
@@ -93,8 +93,8 @@ test('email: sending needs the Gmail permission, then goes from the connected ad
     assert.equal(g.sent[1].threadId, 't1');
     assert.match(Buffer.from(g.sent[1].raw, 'base64url').toString(), /In-Reply-To: <m1@mail\.gmail\.com>/);
     // The client's reply is picked up once, and the job shows the client has replied.
-    assert.equal((await syncReplies(env, new Date('2026-12-04T00:00:00Z'))).added, 1);
-    assert.equal((await syncReplies(env, new Date('2026-12-04T00:00:00Z'))).added, 0);
+    assert.equal((await syncReplies(env, new Date(Date.now() + 86400000))).added, 1);
+    assert.equal((await syncReplies(env, new Date(Date.now() + 86400000))).added, 0);
     const s = (await mailSummary(env))['7'];
     assert.equal(s.received, 1);
     assert.equal(s.sent, 2);
@@ -116,4 +116,19 @@ test('calendar: only booked jobs, all-day or timed, with crew who accepted invit
   const timed = eventFor({id: 9, title: 'Gala', stage: 'out', start: '2026-12-10T08:00', end: '2026-12-10T23:30'}, state, undefined, today);
   assert.deepEqual(timed.start, {dateTime: '2026-12-10T08:00:00', timeZone: 'Europe/London'});
   assert.equal(eventFor({id: 9, title: 'Old', stage: 'invoiced', start: '2026-09-01'}, state, undefined, today), null, 'long past');
+});
+
+test('email: sends from the connected account, or from an address set up as "Send mail as" in its Gmail', async () => {
+  const {senderFor} = await import('../src/gmail.js');
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => new Response(JSON.stringify({sendAs: [{sendAsEmail: OWNER, isPrimary: true}, {sendAsEmail: 'hello@example.com', verificationStatus: 'accepted'}, {sendAsEmail: 'sales@example.com', verificationStatus: 'pending'}]}), {status: 200});
+    const g = {account: OWNER};
+    assert.equal(await senderFor('tok', g, ''), OWNER);
+    assert.equal(await senderFor('tok', g, 'Hello@Example.com'), 'hello@example.com');
+    await assert.rejects(senderFor('tok', g, 'sales@example.com'), /Send mail as/);
+    await assert.rejects(senderFor('tok', g, 'nobody@example.com'), /reconnect Google/);
+    // Connected directly as the sending address: no check needed.
+    assert.equal(await senderFor('tok', {account: 'hello@example.com'}, 'hello@example.com'), 'hello@example.com');
+  } finally { globalThis.fetch = real; }
 });

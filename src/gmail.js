@@ -49,21 +49,36 @@ const header = (m, name) => (m.payload?.headers || []).find((h) => h.name.toLowe
 
 // Send one email. Replies to the job's last email thread when `thread` is true (reminders), so the client
 // sees one conversation. Returns {id, threadId}.
-export async function sendMail(env, {jobId = null, kind = 'other', to, subject, text, thread = false, fromName = '', by = ''}) {
+export async function sendMail(env, {jobId = null, kind = 'other', to, subject, text, thread = false, fromName = '', by = '', from = ''}) {
   const recipients = parseRecipients(to);
   if (!oneLine(subject)) throw fail('Add a subject.');
   if (!String(text || '').trim() || String(text).length > 50_000) throw fail('The message is empty or too long.');
   const {token, g} = await accessToken(env);
   if (!hasScope(g, 'send')) throw fail('Reconnect Google under Branding to let HQ send email from ' + (g.account || 'your account') + '.', 409);
+  const sender = await senderFor(token, g, from);
   let prev = null;
   if (thread && jobId != null) prev = await env.DB.prepare("SELECT thread_id,message_id FROM mail_log WHERE job_id=? AND thread_id IS NOT NULL ORDER BY at DESC LIMIT 1").bind(String(jobId)).first();
-  const raw = b64url(utf8(buildMime({from: g.account, fromName, to: recipients, subject, text, inReplyTo: prev?.message_id || ''})));
+  const raw = b64url(utf8(buildMime({from: sender, fromName, to: recipients, subject, text, inReplyTo: prev?.message_id || ''})));
   const sent = await gmail(token, '/messages/send', {method: 'POST', headers: {'content-type': 'application/json'}, body: JSON.stringify({raw, ...(prev?.thread_id ? {threadId: prev.thread_id} : {})})});
   let messageId = '';
   try { messageId = header(await gmail(token, `/messages/${sent.id}?format=metadata&metadataHeaders=Message-ID`), 'Message-ID'); } catch {}
   await env.DB.prepare('INSERT OR IGNORE INTO mail_log (job_id,kind,direction,at,by_email,from_addr,to_addr,subject,snippet,gmail_id,thread_id,message_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
-    .bind(jobId == null ? null : String(jobId), kind, 'out', new Date().toISOString(), by, g.account, recipients.join(', '), oneLine(subject, 250), oneLine(text, 200), sent.id, sent.threadId, messageId).run();
+    .bind(jobId == null ? null : String(jobId), kind, 'out', new Date().toISOString(), by, sender, recipients.join(', '), oneLine(subject, 250), oneLine(text, 200), sent.id, sent.threadId, messageId).run();
   return {id: sent.id, threadId: sent.threadId};
+}
+
+// The address emails go from: the connected account, or another address (e.g. hello@) that is set up in
+// that account's Gmail as a verified "Send mail as" address. Gmail would otherwise quietly swap the From
+// back to the account's own address, so check first and say how to fix it.
+export async function senderFor(token, g, from) {
+  const want = String(from || '').trim().toLowerCase();
+  if (!want || want === String(g.account || '').toLowerCase()) return g.account;
+  if (!EMAIL.test(want)) throw fail('The "send emails from" address under Branding is not a valid email address.');
+  let list = [];
+  try { list = (await gmail(token, '/settings/sendAs')).sendAs || []; } catch {}
+  const hit = list.find((a) => String(a.sendAsEmail || '').toLowerCase() === want);
+  if (hit && (hit.isPrimary || hit.verificationStatus === 'accepted')) return hit.sendAsEmail;
+  throw fail(`HQ is connected to ${g.account}, which can't send as ${want} yet. Either reconnect Google under Branding signed in as ${want}, or in ${g.account}'s Gmail add ${want} under Settings → Accounts → "Send mail as".`, 409);
 }
 
 // A short note to the owner (quote opened, payment in). Quietly skipped when Gmail sending isn't connected.
@@ -82,13 +97,14 @@ export async function syncReplies(env, now = new Date()) {
   if (!hasScope(g, 'read')) return {skipped: 'no read permission'};
   const since = new Date(now - 60 * 86400000).toISOString();
   const {results: threads} = await env.DB.prepare("SELECT thread_id, job_id, MAX(at) AS last FROM mail_log WHERE thread_id IS NOT NULL AND kind<>'alert' AND at>? GROUP BY thread_id ORDER BY last DESC LIMIT 25").bind(since).all();
+  const ours = (await env.DB.prepare("SELECT DISTINCT from_addr AS a FROM mail_log WHERE direction='out'").all()).results.map((r) => r.a).filter((a) => a && EMAIL.test(a));
   let added = 0;
   for (const t of threads) {
     let d;
     try { d = await gmail(token, `/threads/${t.thread_id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Message-ID`); } catch { continue; }
     for (const m of d.messages || []) {
       const from = header(m, 'From');
-      const mine = g.account && from.toLowerCase().includes(g.account.toLowerCase());
+      const mine = [g.account, ...ours].some((a) => a && from.toLowerCase().includes(a.toLowerCase()));
       const r = await env.DB.prepare('INSERT OR IGNORE INTO mail_log (job_id,kind,direction,at,by_email,from_addr,to_addr,subject,snippet,gmail_id,thread_id,message_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
         .bind(t.job_id, mine ? 'other' : 'reply', mine ? 'out' : 'in', new Date(Number(m.internalDate) || now).toISOString(), mine ? g.account : '', oneLine(from, 200), oneLine(header(m, 'To'), 300), oneLine(header(m, 'Subject'), 250), oneLine(decodeEntities(m.snippet || ''), 200), m.id, t.thread_id, header(m, 'Message-ID')).run();
       added += r.meta?.changes || 0;
