@@ -897,3 +897,7 @@ button.tag.act-tag { cursor: pointer; font-family: inherit; font-size: 11px; fon
 button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .act-dialog { max-width: 720px; }
 .act-row { align-items: flex-start; gap: 16px; }
+
+.accepted-line .opened-yes{color:var(--ok);font-weight:600;text-decoration:none}
+.accepted-line .opened-yes:hover{text-decoration:underline}
+.accepted-line .opened-no{color:var(--warn)}

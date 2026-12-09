@@ -7,7 +7,6 @@ import {stripeReady, cardCharge, createCheckout, rememberSession, confirmSession
 import {escapeText as e} from './pages.js';
 import {sameSite} from './crew.js';
 import {recordView} from './tracking.js';
-import {notifyOwner} from './gmail.js';
 
 export const TOKEN = /^[0-9a-f]{40}$/;
 export const QUOTE_DAYS = 30;
@@ -153,14 +152,10 @@ export async function handleClientLink(req, env, url) {
     if (!job) return page(shell('Not found', '<p>This quote link is no longer active. Please contact HD Events.</p>'), 404);
     const back = (q = '') => Response.redirect(url.origin + '/q/' + token + q, 303);
     if (action === 'terms') return job.termsAgreed ? page(termsPage(state, job)) : back();
-    // The page's "seen" ping: record the view; tell the owner the first time a quote or invoice is opened.
+    // The page's "seen" ping: record the view. It shows on the job in HQ (no email alert).
     if (action === 'seen') {
       const kind = job.acceptedAt && job.invoiceNo ? 'invoice' : 'quote';
-      const v = await recordView(env, req, job.id, kind).catch(() => ({}));
-      if (v.first) {
-        const what = kind === 'invoice' ? 'Invoice ' + job.invoiceNo : 'Quote';
-        await notifyOwner(env, `${what} opened: ${job.title}`, `${job.client || 'The client'} has just opened the ${kind} for ${job.title}.\n\nOpen HQ: ${url.origin}/#Pipeline`);
-      }
+      await recordView(env, req, job.id, kind).catch(() => ({}));
       return new Response(null, {status: 204, headers: {'cache-control': 'no-store'}});
     }
     if (action === 'doc') {

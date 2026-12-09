@@ -41,6 +41,17 @@ function activityTags(j) {
   return out.join("");
 }
 
+// One line for the job card, next to "Quote sent" / "Accepted": when the client first opened the quote
+// or invoice (day and time), and how often since. Clicking it shows every visit.
+function openedLine(j, kind) {
+  if (!hqAct) return "";
+  const v = hqAct.views?.[String(j.id)]?.[kind];
+  const at = (iso) => new Date(iso).toLocaleString("en-GB", { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit", timeZone: "Europe/London" }).replace(",", "");
+  const what = kind === "invoice" ? "Invoice" : "Quote";
+  if (!v) return (kind === "invoice" ? j.invoiceSentAt : j.quoteSentAt) ? ` · <span class="opened-no">${what} not opened yet</span>` : "";
+  return ` · <a href="#" class="opened-yes" onclick="openActivity(${j.id});return false">👁 ${what} opened ${esc(at(v.first))}${v.visits > 1 ? ` · ${v.visits} times, last ${esc(at(v.last))}` : ""}</a>`;
+}
+
 // The job's activity: every visit to the client link, and the email conversation.
 async function openActivity(id) {
   const j = db.jobs.find((x) => x.id === id);
