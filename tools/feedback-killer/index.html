@@ -1,0 +1,452 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HD Feedback Killer</title>
+<style>
+  :root { --bg:#111418; --panel:#1b2027; --line:#2c333d; --text:#e6e9ee; --dim:#8b95a3; --accent:#3fb6ff; --hot:#ff5a4f; --ok:#45d07a; }
+  * { box-sizing: border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:14px/1.4 system-ui, -apple-system, Segoe UI, sans-serif; }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:17px; margin:0; font-weight:600; }
+  header .status { margin-left:auto; color:var(--dim); font-size:13px; }
+  main { padding:16px; display:grid; gap:16px; grid-template-columns: 300px 1fr; }
+  @media (max-width: 820px) { main { grid-template-columns: 1fr; } }
+  .panel { background:var(--panel); border:1px solid var(--line); border-radius:8px; padding:14px; }
+  .panel h2 { font-size:12px; text-transform:uppercase; letter-spacing:.06em; color:var(--dim); margin:0 0 10px; font-weight:600; }
+  label { display:block; margin:10px 0 4px; color:var(--dim); font-size:12px; }
+  select, input[type=range] { width:100%; }
+  select { background:#0f1216; color:var(--text); border:1px solid var(--line); border-radius:5px; padding:6px; }
+  button { background:#2a313b; color:var(--text); border:1px solid var(--line); border-radius:6px; padding:8px 12px; font:inherit; cursor:pointer; }
+  button:hover { border-color:#4a5563; }
+  button.primary { background:var(--accent); color:#04131d; border-color:var(--accent); font-weight:600; }
+  button.on { background:var(--hot); border-color:var(--hot); color:#fff; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .val { float:right; color:var(--text); font-variant-numeric:tabular-nums; }
+  .seg { display:flex; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+  .seg button { flex:1; border:0; border-radius:0; background:transparent; }
+  .seg button.sel { background:var(--accent); color:#04131d; font-weight:600; }
+  canvas { width:100%; height:300px; display:block; background:#0b0d10; border-radius:6px; }
+  .meters { display:flex; gap:16px; margin-top:10px; color:var(--dim); font-size:12px; }
+  .meter { flex:1; }
+  .bar { height:8px; background:#0b0d10; border-radius:4px; overflow:hidden; margin-top:4px; }
+  .bar > div { height:100%; width:0; background:var(--ok); transition:width 60ms linear; }
+  table { width:100%; border-collapse:collapse; font-variant-numeric:tabular-nums; }
+  th, td { text-align:left; padding:5px 6px; border-bottom:1px solid var(--line); font-size:13px; }
+  th { color:var(--dim); font-weight:500; font-size:12px; }
+  td.cut { color:var(--hot); }
+  .empty { color:var(--dim); padding:10px 6px; }
+  .note { color:var(--dim); font-size:12px; margin-top:10px; }
+  .check { display:flex; align-items:center; gap:8px; margin-top:10px; color:var(--text); font-size:13px; }
+  .check input { margin:0; }
+</style>
+</head>
+<body>
+<header>
+  <h1>HD Feedback Killer</h1>
+  <span class="status" id="status">Stopped</span>
+</header>
+<main>
+  <section class="panel">
+    <h2>Audio</h2>
+    <label for="inSel">Input (mic / desk USB)</label>
+    <select id="inSel"></select>
+    <label for="outSel">Output</label>
+    <select id="outSel"></select>
+    <div class="row">
+      <button class="primary" id="startBtn">Start</button>
+      <button id="bypassBtn">Bypass</button>
+    </div>
+
+    <h2 style="margin-top:20px">Feedback</h2>
+    <label>Mode</label>
+    <div class="seg" id="modeSeg">
+      <button data-mode="ringout">Ring out</button>
+      <button data-mode="live" class="sel">Live</button>
+    </div>
+    <label for="sens">Sensitivity <span class="val" id="sensV"></span></label>
+    <input type="range" id="sens" min="1" max="10" step="1" value="6">
+    <label for="maxDepth">Max cut per notch <span class="val" id="maxDepthV"></span></label>
+    <input type="range" id="maxDepth" min="6" max="30" step="1" value="18">
+    <div class="check"><input type="checkbox" id="lockChk"><label for="lockChk" style="margin:0;color:inherit;font-size:13px">Lock notches (stop adding)</label></div>
+    <div class="row"><button id="clearBtn">Clear all notches</button></div>
+
+    <h2 style="margin-top:20px">Clean-up</h2>
+    <label for="hpf">Low cut <span class="val" id="hpfV"></span></label>
+    <input type="range" id="hpf" min="20" max="250" step="5" value="90">
+    <label for="gate">Noise gate threshold <span class="val" id="gateV"></span></label>
+    <input type="range" id="gate" min="-90" max="-30" step="1" value="-70">
+    <label for="outGain">Output level <span class="val" id="outGainV"></span></label>
+    <input type="range" id="outGain" min="-24" max="12" step="0.5" value="0">
+    <p class="note">A limiter at -1 dBFS sits on the output.</p>
+  </section>
+
+  <section style="display:grid;gap:16px;align-content:start">
+    <div class="panel">
+      <h2>Spectrum (after processing)</h2>
+      <canvas id="spec"></canvas>
+      <div class="meters">
+        <div class="meter">In <span class="val" id="inV">-∞</span><div class="bar"><div id="inBar"></div></div></div>
+        <div class="meter">Out <span class="val" id="outV">-∞</span><div class="bar"><div id="outBar"></div></div></div>
+      </div>
+    </div>
+    <div class="panel">
+      <h2>Active notches <span id="notchCount"></span></h2>
+      <table>
+        <thead><tr><th>#</th><th>Frequency</th><th>Note</th><th>Cut</th><th>Width</th><th></th></tr></thead>
+        <tbody id="notchBody"></tbody>
+      </table>
+      <p class="note">
+        Ring out: with the system up and nobody talking, slowly push the mic fader until it rings; each ring is caught and notched.
+        Then lock, or switch to Live, which needs a ring to hold for longer before cutting so sustained notes are left alone.
+      </p>
+    </div>
+  </section>
+</main>
+
+<script>
+(() => {
+  const NUM_NOTCHES = 12;
+  const FFT_SIZE = 8192;
+  const MIN_HZ = 80, MAX_HZ = 14000;
+
+  const $ = id => document.getElementById(id);
+  const state = {
+    ctx: null, stream: null, nodes: null, running: false, bypass: false,
+    mode: 'live', notches: [], candidates: new Map(), lastTick: 0,
+  };
+
+  // ---------- UI wiring ----------
+  const fmtHz = f => f >= 1000 ? (f / 1000).toFixed(2) + ' kHz' : Math.round(f) + ' Hz';
+  const NOTE_NAMES = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+  const noteOf = f => { const n = Math.round(12 * Math.log2(f / 440)) + 69; return NOTE_NAMES[((n % 12) + 12) % 12] + (Math.floor(n / 12) - 1); };
+
+  function bindRange(id, fmt, onChange) {
+    const el = $(id), out = $(id + 'V');
+    const upd = () => { out.textContent = fmt(+el.value); onChange && onChange(+el.value); };
+    el.addEventListener('input', upd); upd();
+  }
+  bindRange('sens', v => v + ' / 10');
+  bindRange('maxDepth', v => '-' + v + ' dB');
+  bindRange('hpf', v => v + ' Hz', v => state.nodes && state.nodes.hpf.frequency.setTargetAtTime(v, state.ctx.currentTime, 0.02));
+  bindRange('gate', v => v + ' dB', v => state.nodes && state.nodes.gate.port.postMessage({ threshold: v }));
+  bindRange('outGain', v => (v > 0 ? '+' : '') + v + ' dB', v => state.nodes && state.nodes.out.gain.setTargetAtTime(dbToGain(v), state.ctx.currentTime, 0.02));
+
+  $('modeSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    state.mode = b.dataset.mode;
+    [...$('modeSeg').children].forEach(x => x.classList.toggle('sel', x === b));
+  });
+  $('clearBtn').onclick = () => { state.notches.forEach(n => n.filter.gain.setTargetAtTime(0, state.ctx.currentTime, 0.05)); state.notches = []; state.candidates.clear(); renderNotches(); };
+  $('bypassBtn').onclick = () => { state.bypass = !state.bypass; $('bypassBtn').classList.toggle('on', state.bypass); if (state.nodes) applyBypass(); };
+  $('startBtn').onclick = () => state.running ? stop() : start();
+  $('outSel').onchange = () => setOutput();
+  $('inSel').onchange = () => { if (state.running) { stop(); start(); } };
+
+  const dbToGain = db => Math.pow(10, db / 20);
+
+  async function listDevices() {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const fill = (sel, kind) => {
+      const cur = sel.value; sel.innerHTML = '';
+      devs.filter(d => d.kind === kind).forEach((d, i) => {
+        const o = document.createElement('option'); o.value = d.deviceId; o.textContent = d.label || `${kind} ${i + 1}`; sel.appendChild(o);
+      });
+      if ([...sel.options].some(o => o.value === cur)) sel.value = cur;
+    };
+    fill($('inSel'), 'audioinput');
+    fill($('outSel'), 'audiooutput');
+    if (!$('outSel').options.length) { const o = document.createElement('option'); o.textContent = 'Default output'; o.value = ''; $('outSel').appendChild(o); }
+  }
+  navigator.mediaDevices.addEventListener('devicechange', listDevices);
+  listDevices();
+
+  // ---------- Noise gate worklet (inline) ----------
+  const GATE_SRC = `
+  class Gate extends AudioWorkletProcessor {
+    constructor() {
+      super(); this.th = Math.pow(10, -70/20); this.env = 0; this.g = 1; this.hold = 0;
+      this.port.onmessage = e => { if (e.data.threshold !== undefined) this.th = Math.pow(10, e.data.threshold/20); };
+      this.att = 1 - Math.exp(-1 / (0.001 * sampleRate));   // 1 ms open
+      this.rel = 1 - Math.exp(-1 / (0.150 * sampleRate));   // 150 ms close
+      this.envRel = 1 - Math.exp(-1 / (0.020 * sampleRate));
+      this.holdSamples = Math.round(0.08 * sampleRate);
+    }
+    process(inputs, outputs) {
+      const inp = inputs[0], out = outputs[0];
+      if (!inp.length) return true;
+      const n = inp[0].length;
+      for (let i = 0; i < n; i++) {
+        let peak = 0; for (let c = 0; c < inp.length; c++) peak = Math.max(peak, Math.abs(inp[c][i]));
+        this.env = peak > this.env ? peak : this.env + (peak - this.env) * this.envRel;
+        let target;
+        if (this.env > this.th) { target = 1; this.hold = this.holdSamples; }
+        else if (this.hold > 0) { target = 1; this.hold--; }
+        else target = 0.03; // ~-30 dB floor, an expander rather than a hard mute
+        this.g += (target - this.g) * (target > this.g ? this.att : this.rel);
+        for (let c = 0; c < out.length; c++) out[c][i] = (inp[c] || inp[0])[i] * this.g;
+      }
+      return true;
+    }
+  }
+  registerProcessor('hd-gate', Gate);`;
+
+  // ---------- Audio graph ----------
+  async function start() {
+    try {
+      $('status').textContent = 'Starting…';
+      state.stream = await navigator.mediaDevices.getUserMedia({ audio: {
+        deviceId: $('inSel').value ? { exact: $('inSel').value } : undefined,
+        echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1,
+      }});
+      await listDevices();
+      const ctx = state.ctx = new AudioContext({ latencyHint: 0 });
+      let gateOk = true;
+      try { await ctx.audioWorklet.addModule('data:application/javascript;base64,' + btoa(GATE_SRC)); }
+      catch (e) {
+        try { await ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([GATE_SRC], { type: 'application/javascript' }))); }
+        catch (e2) { gateOk = false; console.warn('Noise gate unavailable here:', e2.message); }
+      }
+
+      const src = ctx.createMediaStreamSource(state.stream);
+      const inAn = ctx.createAnalyser(); inAn.fftSize = 2048;
+      const hpf = ctx.createBiquadFilter(); hpf.type = 'highpass'; hpf.Q.value = 0.707; hpf.frequency.value = +$('hpf').value;
+      const filters = [];
+      let prev = hpf;
+      for (let i = 0; i < NUM_NOTCHES; i++) {
+        const f = ctx.createBiquadFilter(); f.type = 'peaking'; f.frequency.value = 1000; f.Q.value = 20; f.gain.value = 0;
+        prev.connect(f); prev = f; filters.push(f);
+      }
+      const gate = gateOk
+        ? new AudioWorkletNode(ctx, 'hd-gate', { numberOfInputs: 1, numberOfOutputs: 1, outputChannelCount: [1] })
+        : Object.assign(ctx.createGain(), { port: { postMessage() {} } }); // pass-through if the gate can't load
+      gate.port.postMessage({ threshold: +$('gate').value });
+      $('gate').disabled = !gateOk;
+      const out = ctx.createGain(); out.gain.value = dbToGain(+$('outGain').value);
+      const lim = ctx.createDynamicsCompressor();
+      lim.threshold.value = -1; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = 0.001; lim.release.value = 0.08;
+      const an = ctx.createAnalyser(); an.fftSize = FFT_SIZE; an.smoothingTimeConstant = 0; an.minDecibels = -110; an.maxDecibels = 0;
+      const bypassGain = ctx.createGain();
+
+      src.connect(inAn);
+      src.connect(hpf);
+      prev.connect(gate); gate.connect(out); out.connect(lim); lim.connect(ctx.destination); lim.connect(an);
+      src.connect(bypassGain); bypassGain.connect(ctx.destination);
+
+      state.nodes = { src, inAn, hpf, filters, gate, out, lim, an, bypassGain, lastFilterNode: prev };
+      state.notches = []; state.candidates.clear();
+      applyBypass();
+      await setOutput();
+      state.running = true;
+      $('startBtn').textContent = 'Stop'; $('startBtn').classList.remove('primary');
+      const lat = ((ctx.baseLatency || 0) + (ctx.outputLatency || 0)) * 1000;
+      $('status').textContent = `Running · ${ctx.sampleRate / 1000} kHz` + (lat ? ` · ~${lat.toFixed(1)} ms output latency` : '');
+      renderNotches();
+      requestAnimationFrame(loop);
+    } catch (err) {
+      console.error(err); $('status').textContent = 'Could not start: ' + err.message; stop();
+    }
+  }
+
+  function stop() {
+    state.running = false;
+    if (state.stream) state.stream.getTracks().forEach(t => t.stop());
+    if (state.ctx) state.ctx.close();
+    state.ctx = state.stream = state.nodes = null;
+    $('startBtn').textContent = 'Start'; $('startBtn').classList.add('primary');
+    if (!$('status').textContent.startsWith('Could not')) $('status').textContent = 'Stopped';
+  }
+
+  async function setOutput() {
+    const id = $('outSel').value;
+    if (state.ctx && id && typeof state.ctx.setSinkId === 'function') {
+      try { await state.ctx.setSinkId(id); } catch (e) { console.warn(e); }
+    }
+  }
+
+  function applyBypass() {
+    const t = state.ctx.currentTime, n = state.nodes;
+    n.out.gain.setTargetAtTime(state.bypass ? 0 : dbToGain(+$('outGain').value), t, 0.01);
+    n.bypassGain.gain.setTargetAtTime(state.bypass ? 1 : 0, t, 0.01);
+  }
+
+  // ---------- Feedback detection ----------
+  // A feedback tone looks like: a narrow peak, well above its neighbours, loud, and holding the same
+  // frequency for a while without wobbling (voices and instruments wobble with vibrato and change notes).
+  let spec = null, specIn = null, lastDraw = 0;
+  function loop(ts) {
+    if (!state.running) return;
+    const n = state.nodes, ctx = state.ctx;
+    if (!spec) { spec = new Float32Array(FFT_SIZE / 2); specIn = new Float32Array(2048); }
+    n.an.getFloatFrequencyData(spec);
+
+    const dt = state.lastTick ? Math.min(0.2, (ts - state.lastTick) / 1000) : 0.016;
+    state.lastTick = ts;
+    if (!state.bypass && !$('lockChk').checked) detect(spec, ctx.sampleRate, dt);
+    relax(dt);
+    if (ts - lastDraw > 33) { draw(spec, ctx.sampleRate); meters(); lastDraw = ts; }
+    requestAnimationFrame(loop);
+  }
+
+  function detect(s, sr, dt) {
+    const binHz = sr / FFT_SIZE;
+    const sens = +$('sens').value;                 // 1..10
+    const minLevel = -62 + (10 - sens) * 3;        // dBFS a peak must reach
+    const minProminence = 22 - sens * 1.2;         // dB above its neighbourhood
+    const needHold = state.mode === 'ringout' ? 0.18 : 0.45 + (10 - sens) * 0.05; // seconds the tone must hold
+    const lo = Math.ceil(MIN_HZ / binHz), hi = Math.min(s.length - 4, Math.floor(MAX_HZ / binHz));
+
+    // Collect up to 6 strongest prominent peaks this frame.
+    const peaks = [];
+    for (let i = lo; i <= hi; i++) {
+      const v = s[i];
+      if (v < minLevel || v < s[i - 1] || v < s[i + 1] || v < s[i - 2] || v < s[i + 2]) continue;
+      // Neighbourhood: about 1/3 octave either side, skipping the peak's own skirt.
+      const span = Math.max(6, Math.round(i * 0.12));
+      let sum = 0, cnt = 0;
+      for (let k = i - span; k <= i + span; k++) {
+        if (k < 1 || k >= s.length || Math.abs(k - i) <= 3) continue;
+        sum += Math.pow(10, s[k] / 10); cnt++;
+      }
+      const neighbour = 10 * Math.log10(sum / Math.max(1, cnt) + 1e-12);
+      const prom = v - neighbour;
+      if (prom < minProminence) continue;
+      // Parabolic interpolation for a precise frequency.
+      const a = s[i - 1], b = v, c = s[i + 1];
+      const d = 0.5 * (a - c) / (a - 2 * b + c || 1e-9);
+      peaks.push({ freq: (i + d) * binHz, level: v, prom });
+    }
+    peaks.sort((x, y) => y.level - x.level);
+    peaks.length = Math.min(peaks.length, 6);
+
+    // Track candidates across frames.
+    const seen = new Set();
+    for (const p of peaks) {
+      let best = null, bestDist = Infinity;
+      for (const [key, c] of state.candidates) {
+        const dist = Math.abs(1200 * Math.log2(p.freq / c.freq)); // cents
+        if (dist < 35 && dist < bestDist) { best = key; bestDist = dist; }
+      }
+      if (best === null) { best = Math.random(); state.candidates.set(best, { freq: p.freq, age: 0, drift: 0, firstLevel: p.level, level: p.level }); }
+      const c = state.candidates.get(best);
+      c.drift = Math.max(c.drift * 0.9, bestDist === Infinity ? 0 : bestDist);
+      c.freq = c.freq * 0.7 + p.freq * 0.3; c.age += dt; c.level = p.level;
+      seen.add(best);
+      // Steady pitch, held long enough, and not decaying away → it's feedback.
+      if (c.age >= needHold && c.drift < 12 && c.level >= c.firstLevel - 3) {
+        cut(c.freq);
+        c.age = needHold * 0.4; c.firstLevel = c.level; // if it keeps ringing, cut again shortly
+      }
+    }
+    for (const key of [...state.candidates.keys()]) if (!seen.has(key)) state.candidates.delete(key);
+  }
+
+  function cut(freq) {
+    const ctx = state.ctx, t = ctx.currentTime, maxDepth = +$('maxDepth').value;
+    // Deepen an existing notch close to this frequency (within ~1/10 octave).
+    let n = state.notches.find(x => Math.abs(Math.log2(x.freq / freq)) < 0.1);
+    if (n) {
+      if (n.depth >= maxDepth) { n.Q = Math.max(12, n.Q * 0.85); } // already deep: widen slightly instead
+      n.depth = Math.min(maxDepth, n.depth + 3);
+      n.freq = Math.sqrt(n.freq * freq);
+    } else {
+      let filter;
+      if (state.notches.length < NUM_NOTCHES) {
+        filter = state.nodes.filters.find(f => !state.notches.some(x => x.filter === f));
+      } else {
+        // All in use: reuse the oldest, shallowest one.
+        const victim = [...state.notches].sort((a, b) => (a.depth - b.depth) || (a.created - b.created))[0];
+        state.notches.splice(state.notches.indexOf(victim), 1);
+        filter = victim.filter;
+      }
+      n = { filter, freq, depth: 6, Q: 24, created: performance.now(), hits: 0 };
+      state.notches.push(n);
+    }
+    n.hits++; n.last = performance.now();
+    n.filter.frequency.setTargetAtTime(n.freq, t, 0.005);
+    n.filter.Q.setTargetAtTime(n.Q, t, 0.005);
+    n.filter.gain.setTargetAtTime(-n.depth, t, 0.01);   // fast: feedback needs killing now
+    renderNotches();
+  }
+
+  // In Live mode, notches that haven't been needed for a while ease off slowly so the tone isn't hollowed out forever.
+  function relax(dt) {
+    if (state.mode !== 'live' || $('lockChk').checked || !state.ctx) return;
+    const now = performance.now(); let changed = false;
+    for (const n of state.notches) {
+      if (now - n.last > 60000 && n.depth > 3) {
+        n.depth = Math.max(3, n.depth - dt * 0.5);
+        n.filter.gain.setTargetAtTime(-n.depth, state.ctx.currentTime, 0.5);
+        changed = true;
+      }
+    }
+    if (changed && Math.random() < 0.05) renderNotches();
+  }
+
+  function renderNotches() {
+    const body = $('notchBody');
+    const list = [...state.notches].sort((a, b) => a.freq - b.freq);
+    $('notchCount').textContent = `(${list.length}/${NUM_NOTCHES})`;
+    if (!list.length) { body.innerHTML = '<tr><td colspan="6" class="empty">None yet</td></tr>'; return; }
+    body.innerHTML = '';
+    list.forEach((n, i) => {
+      const tr = document.createElement('tr');
+      const bw = n.freq / n.Q;
+      tr.innerHTML = `<td>${i + 1}</td><td>${fmtHz(n.freq)}</td><td>${noteOf(n.freq)}</td><td class="cut">-${n.depth.toFixed(1)} dB</td><td>${bw < 100 ? bw.toFixed(0) + ' Hz' : (bw/1000).toFixed(2) + ' kHz'}</td><td><button data-i="${state.notches.indexOf(n)}">✕</button></td>`;
+      tr.querySelector('button').onclick = () => {
+        n.filter.gain.setTargetAtTime(0, state.ctx.currentTime, 0.05);
+        state.notches.splice(state.notches.indexOf(n), 1); renderNotches();
+      };
+      body.appendChild(tr);
+    });
+  }
+
+  // ---------- Drawing ----------
+  const canvas = $('spec'), g = canvas.getContext('2d');
+  function draw(s, sr) {
+    const dpr = window.devicePixelRatio || 1;
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    if (canvas.width !== W * dpr) { canvas.width = W * dpr; canvas.height = H * dpr; }
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    const x = f => W * Math.log(f / 20) / Math.log(20000 / 20);
+    const y = db => H * (-db) / 100;
+    g.strokeStyle = '#1d232b'; g.fillStyle = '#5c6673'; g.font = '11px system-ui'; g.lineWidth = 1;
+    for (const f of [50, 100, 200, 500, 1000, 2000, 5000, 10000]) { g.beginPath(); g.moveTo(x(f), 0); g.lineTo(x(f), H); g.stroke(); g.fillText(f >= 1000 ? f / 1000 + 'k' : f, x(f) + 3, H - 4); }
+    for (let db = -20; db > -100; db -= 20) { g.beginPath(); g.moveTo(0, y(db)); g.lineTo(W, y(db)); g.stroke(); g.fillText(db, 3, y(db) - 3); }
+
+    const binHz = sr / FFT_SIZE;
+    g.beginPath(); g.strokeStyle = '#3fb6ff'; g.lineWidth = 1.3;
+    let started = false;
+    for (let px = 0; px < W; px++) {
+      const f0 = 20 * Math.pow(1000, px / W), f1 = 20 * Math.pow(1000, (px + 1) / W);
+      let b0 = Math.max(1, Math.floor(f0 / binHz)), b1 = Math.max(b0, Math.min(s.length - 1, Math.floor(f1 / binHz)));
+      let m = -200; for (let b = b0; b <= b1; b++) m = Math.max(m, s[b]);
+      const yy = y(Math.max(-100, m));
+      started ? g.lineTo(px, yy) : (g.moveTo(px, yy), started = true);
+    }
+    g.stroke();
+
+    for (const n of state.notches) {
+      const xx = x(n.freq);
+      g.fillStyle = 'rgba(255,90,79,0.25)'; g.fillRect(xx - 2, 0, 4, H * n.depth / 30);
+      g.fillStyle = '#ff5a4f'; g.beginPath(); g.moveTo(xx - 5, 0); g.lineTo(xx + 5, 0); g.lineTo(xx, 8); g.fill();
+    }
+  }
+
+  const tmp = new Float32Array(2048);
+  function level(an) { an.getFloatTimeDomainData(tmp); let p = 0; for (const v of tmp) p = Math.max(p, Math.abs(v)); return 20 * Math.log10(p + 1e-9); }
+  function meters() {
+    const n = state.nodes; if (!n) return;
+    const inDb = level(n.inAn);
+    const t = new Float32Array(n.an.fftSize); n.an.getFloatTimeDomainData(t);
+    let p = 0; for (const v of t) p = Math.max(p, Math.abs(v)); const outDb = 20 * Math.log10(p + 1e-9);
+    const set = (bar, lbl, db) => { $(bar).style.width = Math.max(0, Math.min(100, (db + 60) / 60 * 100)) + '%'; $(bar).style.background = db > -3 ? '#ff5a4f' : db > -12 ? '#ffc44f' : '#45d07a'; $(lbl).textContent = db < -90 ? '-∞' : db.toFixed(1); };
+    set('inBar', 'inV', inDb); set('outBar', 'outV', outDb);
+  }
+  renderNotches();
+})();
+</script>
+</body>
+</html>
