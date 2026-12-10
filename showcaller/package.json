@@ -1,0 +1,10 @@
+{
+  "name": "hd-show-caller",
+  "private": true,
+  "type": "module",
+  "description": "Follows a show script by ear and sends mute, unmute and scene commands to a Behringer X32/M32.",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test test/*.test.mjs"
+  }
+}

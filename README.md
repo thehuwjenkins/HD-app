@@ -20,6 +20,7 @@ Cloudflare Worker app: owner dashboard, crew portal, stock and shortage checker,
 | `public/app/styles.css` | Styles, with colour and spacing tokens at the top |
 | `public/app/stock.js` | Stock checks, shared by server and browser |
 | `migrations/` | D1 database schema |
+| `showcaller/` | Show Caller: separate laptop tool that follows a show script by ear and fires X32/M32 mutes and scene changes (see `showcaller/README.md`) |
 
 ## Docs
 - `docs/BUILD_PLAN.md`: the plan and status

@@ -1,0 +1,137 @@
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Show Caller</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="bar">
+  <h1>Show Caller</h1>
+  <nav class="tabs" role="tablist">
+    <button role="tab" data-tab="show" aria-selected="true">Show</button>
+    <button role="tab" data-tab="script">Script</button>
+    <button role="tab" data-tab="help">Help</button>
+  </nav>
+  <div class="bar-right">
+    <span id="desk-status" class="status off" title="Desk connection">Desk: not connected</span>
+    <div class="mode" role="group" aria-label="Mode">
+      <button id="mode-rehearsal" class="seg on" title="Nothing is sent to the desk; the log shows what would be sent">Rehearsal</button>
+      <button id="mode-live" class="seg" title="Commands are sent to the desk">Live</button>
+    </div>
+  </div>
+</header>
+
+<main>
+  <section id="tab-show" class="tab">
+    <div class="controls">
+      <button id="listen" class="big">Start listening</button>
+      <button id="hold" class="big ghost" title="Keep following the script, but do not fire cues by themselves (Esc)">Auto cues: on</button>
+      <span id="mic-state" class="hint">Microphone off</span>
+    </div>
+    <div class="layout">
+      <article id="script-view" class="script" aria-label="Script. Click a word to set the place."></article>
+      <aside class="side">
+        <div class="card next">
+          <h2>Next cue</h2>
+          <div id="next-cue" class="next-cue">No cues</div>
+          <button id="fire-next" class="big go">Fire next cue <kbd>Space</kbd></button>
+        </div>
+        <div class="card">
+          <h2>Heard</h2>
+          <p id="heard" class="heard">…</p>
+          <form id="type-form" class="row">
+            <input id="type-line" placeholder="Type a line to test without a mic" autocomplete="off">
+            <button>Say</button>
+          </form>
+        </div>
+        <div class="card">
+          <h2>Quick mutes</h2>
+          <div id="quick" class="quick"><p class="hint">Name channels in the script (e.g. <code>@OFFSTAGE = CH 12</code>) to get buttons here.</p></div>
+        </div>
+        <div class="card log-card">
+          <h2>Log</h2>
+          <ol id="log" class="log"></ol>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <section id="tab-script" class="tab" hidden>
+    <div class="edit">
+      <div class="edit-main">
+        <div class="row">
+          <button id="load-file">Open file…</button>
+          <button id="save-file">Save to file</button>
+          <button id="load-sample" class="ghost">Load example</button>
+          <input id="file-input" type="file" accept=".txt,text/plain" hidden>
+        </div>
+        <textarea id="script-text" spellcheck="false" aria-label="Script"></textarea>
+        <ul id="errors" class="errors"></ul>
+      </div>
+      <div class="edit-side">
+        <div class="card">
+          <h2>Desk</h2>
+          <label>X32 / M32 IP address <input id="desk-host" placeholder="192.168.1.50" inputmode="decimal"></label>
+          <button id="desk-connect">Connect</button>
+          <p class="hint">On the desk: Setup &gt; Network. The laptop must be on the same network.</p>
+        </div>
+        <div class="card">
+          <h2>[GO] cues recall</h2>
+          <label><select id="go-mode"><option value="SCENE">Scenes</option><option value="CUE">Cues (show cue list)</option></select></label>
+          <label>The first [GO] recalls number <input id="go-start" type="number" min="0" max="499" value="1"></label>
+          <p class="hint">Each [GO] after that recalls the next number. <code>[SCENE 5]</code> recalls scene 5 and the next [GO] carries on from 6.</p>
+        </div>
+        <div class="card">
+          <h2>Listening</h2>
+          <label>Language <select id="lang">
+            <option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="en-AU">English (Australia)</option><option value="en-IE">English (Ireland)</option><option value="cy-GB">Welsh</option>
+          </select></label>
+        </div>
+        <div class="card syntax">
+          <h2>How to write cues</h2>
+          <pre>@OFFSTAGE = CH 12      name a channel
+# ACT 1 SCENE 2        heading
+JOHN: Who's there?     a line (JOHN: is not spoken)
+(He opens the door.)   stage direction, not spoken
+[UNMUTE OFFSTAGE]      fires after the line above
+VOICE: Only me.
+[MUTE OFFSTAGE]
+MARY: Come in. [GO]    mid-line: fires after "in"</pre>
+          <p>Cues: <code>UNMUTE 12</code> <code>MUTE CH 12</code> <code>UNMUTE 3, 4, DCA 2</code> <code>MUTE MAIN</code> <code>GO</code> <code>SCENE 4</code> <code>CUE 7</code> <code>SNIPPET 2</code> <code>NOTE Standby LX</code> <code>OSC /ch/01/mix/fader 0.75</code></p>
+          <p>Mute targets: CH 1–32, AUX 1–8, FX 1–8, BUS 1–16, MTX 1–6, DCA 1–8, MG 1–6 (mute group), MAIN, MONO.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-help" class="tab help" hidden>
+    <h2>Before the show</h2>
+    <ol>
+      <li>Connect the laptop to the desk's network and run <code>npm start</code> in the <code>showcaller</code> folder. Open <b>http://localhost:8032</b> in <b>Chrome</b>.</li>
+      <li>Put the desk's IP address in <b>Script &gt; Desk</b> and press Connect. The top bar turns green with the desk's name.</li>
+      <li>Paste the script and add cues in square brackets. Fix anything listed in red under the script.</li>
+      <li>Feed the laptop a clean mix of the radio mics, e.g. a matrix or aux send into a USB interface, set as the computer's default input. A room mic in the booth works far less well.</li>
+      <li>Rehearse in <b>Rehearsal</b> mode: everything is followed and logged but nothing reaches the desk. Switch to <b>Live</b> when you trust it.</li>
+    </ol>
+    <h2>During the show</h2>
+    <ul>
+      <li>The highlighted words are where Show Caller thinks the actors are. Click any word to put the place there; nothing fires when you do.</li>
+      <li><kbd>Space</kbd> fires the next cue by hand. Click any cue in the script to fire it. <kbd>Esc</kbd> holds automatic cues (still following); press again to resume.</li>
+      <li><kbd>L</kbd> starts or stops listening. <kbd>↓</kbd> / <kbd>↑</kbd> move the place a line.</li>
+      <li>If the actors skip a big chunk, the cues they skipped are marked <span class="chip missed">missed</span> instead of firing all at once. Fire any you still need by clicking them.</li>
+      <li>Speech recognition in Chrome uses Google's service, so the laptop needs internet access. If it drops, the page keeps retrying; carry on by hand with <kbd>Space</kbd>.</li>
+    </ul>
+    <h2>Good to know</h2>
+    <ul>
+      <li>Recalling a scene can change mutes too, unless those channels are recall-safe on the desk (Scene &gt; Safes). Put an <code>[UNMUTE …]</code> after a <code>[GO]</code> if needed.</li>
+      <li>Always keep a hand near the desk. Show Caller is an assistant, not a replacement for the operator.</li>
+    </ul>
+  </section>
+</main>
+
+<div id="flash" class="flash" hidden></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
