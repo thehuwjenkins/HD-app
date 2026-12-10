@@ -34,7 +34,7 @@ const store = {
 
 const app = {
   text: store.get('script', SAMPLE),
-  settings: {goMode: 'SCENE', goStart: 1, lang: 'en-GB', deskHost: '', ...store.get('settings', {})},
+  settings: {goMode: 'SCENE', goStart: 1, lang: 'en-GB', deskHost: '', earlyUnmute: true, ...store.get('settings', {})},
   live: false,
   hold: false,
   listening: false,
@@ -53,7 +53,7 @@ function loadScript({keepPlace = false} = {}) {
   app.follower = new Follower(app.script);
   if (place >= 0) app.follower.moveTo(place, {manual: true});
   // Cues already behind the place stay quiet after an edit.
-  app.script.cues.forEach((c, i) => { if (c.at - 1 <= app.follower.position && place >= 0) app.follower.state[i] = 'fired'; });
+  app.script.cues.forEach((c, i) => { if (c.trigger <= app.follower.position && place >= 0) app.follower.state[i] = 'fired'; });
   renderScript();
   renderErrors();
   renderQuick();
@@ -85,7 +85,7 @@ function renderScript() {
 
 function cueChip(c) {
   const text = c.actions.map(describe).join(' · ');
-  return `<button class="chip" data-cue="${c.id}" title="Click to fire now">${esc(text)}</button>`;
+  return `<button class="chip${c.early ? ' early' : ''}" data-cue="${c.id}" title="${c.early ? 'Fires as soon as the line above starts. ' : ''}Click to fire now">${c.early ? '⤒ ' : ''}${esc(text)}</button>`;
 }
 
 function renderErrors() {
@@ -127,9 +127,11 @@ function update() {
   });
   const next = f.nextCue();
   if (next) {
-    const after = next.at > 0 ? app.script.words[next.at - 1] : null;
-    const tail = after ? app.script.words.slice(Math.max(0, next.at - 4), next.at).map((w) => w.w).join(' ') : '(start of the show)';
-    $('#next-cue').innerHTML = `<b>${esc(next.actions.map(describe).join(' · '))}</b><span>after “…${esc(tail)}” · line ${next.lineNo}${f.state[next.id] === 'missed' ? ' · <em>missed</em>' : ''}</span>`;
+    const ws = app.script.words;
+    const when = next.trigger < 0 ? 'at the start of the show'
+      : next.early ? `as soon as it hears “${ws.slice(next.trigger, next.trigger + 4).map((w) => w.w).join(' ')}…”`
+      : `after “…${ws.slice(Math.max(0, next.trigger - 3), next.trigger + 1).map((w) => w.w).join(' ')}”`;
+    $('#next-cue').innerHTML = `<b>${esc(next.actions.map(describe).join(' · '))}</b><span>${esc(when)} · line ${next.lineNo}${f.state[next.id] === 'missed' ? ' · <em>missed</em>' : ''}</span>`;
   } else $('#next-cue').textContent = app.script.cues.length ? 'All cues done' : 'No cues in the script';
   $('#fire-next').disabled = !next;
 }
@@ -360,16 +362,18 @@ function bind() {
   $('#go-start').value = s.goStart;
   $('#lang').value = s.lang;
   $('#desk-host').value = s.deskHost;
+  $('#early-unmute').checked = s.earlyUnmute;
   const saveSettings = () => {
     s.goMode = $('#go-mode').value;
     s.goStart = Math.max(0, Math.min(499, Number($('#go-start').value) || 0));
     s.lang = $('#lang').value;
     s.deskHost = $('#desk-host').value.trim();
+    s.earlyUnmute = $('#early-unmute').checked;
     store.set('settings', s);
     app.script = parseScript(app.text, s);
     renderErrors();
   };
-  ['#go-mode', '#go-start', '#lang'].forEach((sel) => $(sel).addEventListener('change', saveSettings));
+  ['#go-mode', '#go-start', '#lang', '#early-unmute'].forEach((sel) => $(sel).addEventListener('change', saveSettings));
   $('#desk-connect').onclick = async () => {
     saveSettings();
     const d = await checkDesk(s.deskHost);

@@ -115,7 +115,7 @@ export class Follower {
     let to = this.locate(recent);
     // The speaker paused one word short of a cue: the recogniser often drops the last word of a
     // line, so treat the line as finished rather than wait for the next actor to speak.
-    if (isFinal && to >= 0 && to === this.position && this.cues.some((c, i) => this.state[i] === 'pending' && c.at - 1 === to + 1)) to += 1;
+    if (isFinal && to >= 0 && to === this.position && this.cues.some((c, i) => this.state[i] === 'pending' && !c.early && c.trigger === to + 1)) to += 1;
     return this.moveTo(to);
   }
 
@@ -148,15 +148,15 @@ export class Follower {
     this.position = to;
     if (manual) {
       // Jumping by hand: cues ahead of the new place are ready again; nothing fires by itself.
-      this.cues.forEach((c, i) => { if (c.at - 1 > to) this.state[i] = 'pending'; });
+      this.cues.forEach((c, i) => { if (c.trigger > to) this.state[i] = 'pending'; });
       this.finalHeard = [];
       return out;
     }
-    const passed = this.cues.filter((c, i) => this.state[i] === 'pending' && c.at - 1 <= to);
+    const passed = this.cues.filter((c, i) => this.state[i] === 'pending' && c.trigger <= to).sort((a, b) => a.trigger - b.trigger);
     const jumped = to - from > this.opts.bigJump;
     for (const c of passed) {
       // A cue just behind a big jump still fires: the jump happened because its line was heard.
-      if (jumped && c.at - 1 < to - 12) { this.state[c.id] = 'missed'; out.missed.push(c); }
+      if (jumped && c.trigger < to - 12) { this.state[c.id] = 'missed'; out.missed.push(c); }
       else { this.state[c.id] = 'fired'; out.fire.push(c); }
     }
     return out;
@@ -165,7 +165,7 @@ export class Follower {
   // Cues pinned before the first word (e.g. a starting [MUTE OFFSTAGE]) fire when the show starts.
   start() {
     const out = {fire: [], missed: []};
-    this.cues.forEach((c, i) => { if (c.at - 1 <= this.position && this.state[i] === 'pending') { this.state[i] = 'fired'; out.fire.push(c); } });
+    this.cues.forEach((c, i) => { if (c.trigger <= this.position && this.state[i] === 'pending') { this.state[i] = 'fired'; out.fire.push(c); } });
     return out;
   }
 
@@ -173,7 +173,9 @@ export class Follower {
   // missed a moment ago). Cues far behind after a big jump are left for clicking by hand.
   nextCue() {
     const near = this.position - 12;
-    return this.cues.find((c, i) => this.state[i] !== 'fired' && c.at - 1 >= near) || null;
+    let best = null;
+    this.cues.forEach((c, i) => { if (this.state[i] !== 'fired' && c.trigger >= near && (!best || c.trigger < best.trigger)) best = c; });
+    return best;
   }
 
   markFired(id) { this.state[id] = 'fired'; }

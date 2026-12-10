@@ -84,6 +84,11 @@
           <p class="hint">Each [GO] after that recalls the next number. <code>[SCENE 5]</code> recalls scene 5 and the next [GO] carries on from 6.</p>
         </div>
         <div class="card">
+          <h2>Unmutes</h2>
+          <label class="check"><input id="early-unmute" type="checkbox" checked> Fire an unmute as soon as the line before it starts</label>
+          <p class="hint">So an offstage mic is open a whole line early. Mutes and GOs still wait for the end of the line. A cue put in the middle of a line always fires exactly there.</p>
+        </div>
+        <div class="card">
           <h2>Listening</h2>
           <label>Language <select id="lang">
             <option value="en-GB">English (UK)</option><option value="en-US">English (US)</option><option value="en-AU">English (Australia)</option><option value="en-IE">English (Ireland)</option><option value="cy-GB">Welsh</option>
@@ -95,7 +100,8 @@
 # ACT 1 SCENE 2        heading
 JOHN: Who's there?     a line (JOHN: is not spoken)
 (He opens the door.)   stage direction, not spoken
-[UNMUTE OFFSTAGE]      fires after the line above
+[UNMUTE OFFSTAGE]      unmutes fire as the line
+                       above starts; others after it
 VOICE: Only me.
 [MUTE OFFSTAGE]
 MARY: Come in. [GO]    mid-line: fires after "in"</pre>

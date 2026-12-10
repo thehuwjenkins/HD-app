@@ -17,6 +17,8 @@ button:disabled { opacity: .45; cursor: default; }
 button.ghost { background: transparent; }
 input, select, textarea { background: #0e1013; border: 1px solid var(--line); border-radius: var(--r); padding: 6px 8px; }
 label { display: block; margin: 6px 0; color: var(--muted); }
+label.check { display: flex; gap: 8px; align-items: flex-start; color: var(--text); }
+label.check input { width: auto; margin-top: 5px; }
 label input, label select { display: block; width: 100%; margin-top: 4px; color: var(--text); }
 code, kbd { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .88em; background: #0e1013; border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
 .hint { color: var(--muted); font-size: .9rem; }
@@ -58,6 +60,7 @@ main { flex: 1; min-height: 0; }
 .w:hover { outline: 1px dashed var(--muted); }
 .w.said { background: var(--heard); color: #cfd8c0; }
 .chip { font-size: .85rem; padding: 2px 10px; margin: 0 4px; border-radius: 99px; background: #2a2340; border-color: #6a4cc7; color: #d9ccff; vertical-align: 2px; }
+.chip.early { border-style: dashed; }
 .chip.fired { background: transparent; border-color: var(--line); color: var(--muted); text-decoration: line-through; }
 .chip.missed { background: #3d2a10; border-color: var(--warn); color: var(--warn); }
 .cue-line { padding-left: 24px; }

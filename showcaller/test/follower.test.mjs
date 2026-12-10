@@ -59,8 +59,9 @@ test('the script is split into headings, speakers, spoken words and cues', () =>
 
 test('GO numbers follow on, and an explicit scene resets them', () => {
   const s = parseScript('A: one [GO]\nB: two [GO]\nC: three [SCENE 10]\nD: four [GO; UNMUTE 3, DCA 2]', {goStart: 4});
-  assert.deepEqual(s.cues.map((c) => c.actions[0].n), [4, 5, 10, 11]);
-  assert.deepEqual(s.cues[3].actions.slice(1), [{type: 'mute', target: 'CH', n: 3, mute: false}, {type: 'mute', target: 'DCA', n: 2, mute: false}]);
+  assert.deepEqual(s.cues.flatMap((c) => c.actions.filter((a) => a.type === 'recall').map((a) => a.n)), [4, 5, 10, 11]);
+  // The unmutes on the last line are split off to fire early; the GO stays at the end.
+  assert.deepEqual(s.cues.flatMap((c) => c.actions.filter((a) => a.type === 'mute')), [{type: 'mute', target: 'CH', n: 3, mute: false}, {type: 'mute', target: 'DCA', n: 2, mute: false}]);
   assert.equal(parseScript('A: x [GO]', {goMode: 'CUE', goStart: 0}).cues[0].actions[0].what, 'CUE');
 });
 
@@ -87,8 +88,8 @@ test('following a clean read fires each cue at the end of its line, in order', (
   assert.deepEqual(describeCues(speak(f, 'I said nobody was invited that is not the same thing at all').fired), ['GO']);
 });
 
-test('a cue does not fire part way through its line', () => {
-  const f = new Follower(parseScript(SCRIPT));
+test('with early unmutes off, a cue does not fire part way through its line', () => {
+  const f = new Follower(parseScript(SCRIPT, {earlyUnmute: false}));
   f.start();
   speak(f, 'I told you already nobody is coming to dinner tonight then why have you laid the table for six people');
   assert.deepEqual(speak(f, 'habit I suppose old habits die').fired, []);
@@ -161,12 +162,12 @@ test('with many words dropped or misheard, cues still fire in order and never ea
         if (r < 0.15) continue; // not caught by the recogniser
         said.push(r < 0.25 ? junk[Math.floor(rand() * junk.length)] : s.words[i].w);
         const out = f.hear(said.join(' '));
-        for (const c of out.fire) { fired++; if (c.at - 1 > spoken) early++; }
+        for (const c of out.fire) { fired++; if (c.trigger > spoken) early++; }
       }
       const out = f.hear(said.join(' '), true);
-      for (const c of out.fire) { fired++; if (c.at - 1 > spoken) early++; }
+      for (const c of out.fire) { fired++; if (c.trigger > spoken) early++; }
       // By the end of the next line every cue up to here should have gone.
-      s.cues.forEach((c, i) => { if (c.at - 1 < line.start && f.state[i] === 'pending') late++; });
+      s.cues.forEach((c, i) => { if (c.trigger < line.start && f.state[i] === 'pending') late++; });
     }
   }
   assert.equal(early, 0);
@@ -175,11 +176,37 @@ test('with many words dropped or misheard, cues still fire in order and never ea
 });
 
 test('a pause one word short of a cue fires it (the last word is often not caught)', () => {
-  const f = new Follower(parseScript(SCRIPT));
+  const f = new Follower(parseScript(SCRIPT, {earlyUnmute: false}));
   f.start();
   speak(f, 'then why have you laid the table for six people');
   f.hear('habit I suppose old habits die hard in this'); // still speaking
   assert.equal(f.state[1], 'pending');
   const r = f.hear('old habits die hard in this', true);
   assert.deepEqual(describeCues(r.fire), ['UNMUTE OFFSTAGE']);
+});
+
+test('an unmute after a line fires as soon as that line starts; the mute waits for the end', () => {
+  const s = parseScript(SCRIPT);
+  const f = new Follower(s);
+  f.start();
+  speak(f, 'I told you already nobody is coming to dinner tonight then why have you laid the table for six people');
+  assert.equal(f.state[1], 'pending');
+  // Two or three words into the line before the offstage voice, the mic opens.
+  assert.deepEqual(describeCues(speak(f, 'habit I suppose').fired), ['UNMUTE OFFSTAGE']);
+  assert.deepEqual(speak(f, 'old habits die hard in this house hello is anybody home').fired.map((c) => c.raw), []);
+  assert.deepEqual(describeCues(speak(f, 'the door was open').fired), ['MUTE OFFSTAGE']);
+});
+
+test('a mixed cue after a line is split: unmutes early, the GO at the end', () => {
+  const s = parseScript('A: the weather has been dreadful all week\nB: we should go inside before the storm arrives\n[GO; UNMUTE 5; MUTE 6]\nC: next scene words');
+  assert.deepEqual(s.cues.map((c) => [c.early || false, c.actions.map((a) => a.type + (a.mute === false ? '-un' : ''))]),
+    [[true, ['mute-un']], [false, ['recall', 'mute']]]);
+  const b = s.lines[1];
+  assert.equal(s.cues[0].trigger, b.start);
+  assert.equal(s.cues[1].trigger, b.end - 1);
+  assert.deepEqual(s.lines[2].parts.filter((p) => p.kind === 'cue').map((p) => p.cue), [0, 1]);
+  // Mid-line unmutes stay exactly where they are put.
+  const mid = parseScript('A: one two three [UNMUTE 4] four five six');
+  assert.equal(mid.cues[0].early, undefined);
+  assert.equal(mid.cues[0].trigger, 2);
 });

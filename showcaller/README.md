@@ -24,11 +24,16 @@ Paste the script on the Script tab and add cues in square brackets:
 [MUTE OFFSTAGE]                 a cue before the first line fires when listening starts
 # ACT 1, SCENE 1                heading (not spoken)
 JOHN: Old habits die hard in this house.
-[UNMUTE OFFSTAGE]               fires once the line above has been heard
+[UNMUTE OFFSTAGE]               an unmute fires as soon as the line above starts
 VOICE (offstage): Is anybody home?
-[MUTE OFFSTAGE]
+[MUTE OFFSTAGE]                 a mute (or GO) waits until the line above has finished
 JOHN: Nobody was invited. [GO]  a cue mid-line fires after the word before it
 ```
+- Unmutes placed after a line fire as soon as that line is recognised (usually two or three words
+  in), so an offstage mic is open a whole line early. Everything else waits for the end of the line.
+  A cue like `[GO; UNMUTE 5]` is split: the unmute goes early, the GO at the end. A cue put in the
+  middle of a line always fires exactly there. Turn this off in **Script > Unmutes**.
+  Early unmutes show with a dashed outline and ⤒ in the script.
 - `NAME:` at the start of a line is the speaker; `(…)` is a stage direction. Neither is listened for.
 - Cues: `UNMUTE 12`, `MUTE CH 12`, `UNMUTE 3, 4, DCA 2`, `MUTE MAIN`, `GO`, `SCENE 4`, `CUE 7`,
   `SNIPPET 2`, `NOTE Standby LX 5` (shows on screen, sends nothing), `OSC /ch/01/mix/fader 0.75`.

@@ -32,7 +32,12 @@ const SPEAKER = /^\s*([A-Za-z][\w .'’&-]{0,30}?)\s*(\([^)]*\))?\s*:\s+/;
 // Parses the whole script. Options: goMode 'SCENE' | 'CUE' (what [GO] recalls), goStart (number
 // the first [GO] recalls). Each [GO] takes the next number, so a GO always recalls the same scene
 // wherever the show is restarted from. [SCENE 5] recalls scene 5 and the next [GO] follows on at 6.
-export function parseScript(text, {goMode = 'SCENE', goStart = 1} = {}) {
+//
+// earlyUnmute (on by default): an unmute placed after a line fires as soon as that line is
+// recognised as started, not at its last word, so the mic is open well before the offstage line.
+// Mutes, GOs and everything else still wait for the end of the line. Cues placed mid-line fire
+// exactly where they are put.
+export function parseScript(text, {goMode = 'SCENE', goStart = 1, earlyUnmute = true} = {}) {
   const aliases = {};
   const lines = [];
   const scriptWords = [];
@@ -109,7 +114,35 @@ export function parseScript(text, {goMode = 'SCENE', goStart = 1} = {}) {
     if (line.parts.length || speaker) lines.push(line);
   });
 
-  return {lines, words: scriptWords, cues, aliases, errors};
+  for (const c of cues) c.trigger = c.at - 1; // index of the word that must be heard first
+  const finalCues = earlyUnmute ? splitEarly(lines, cues) : cues;
+  return {lines, words: scriptWords, cues: finalCues, aliases, errors};
+}
+
+const isUnmute = (a) => a.type === 'mute' && !a.mute;
+
+// Moves unmutes that sit after a line to the start of that line, splitting a cue such as
+// [GO; UNMUTE 12] into an early unmute and a GO at the end of the line. Renumbers the cues and
+// keeps each line's cue chips pointing at them.
+function splitEarly(lines, cues) {
+  const spoken = lines.filter((l) => l.kind === 'line' && l.end > l.start);
+  const out = [];
+  const newIds = cues.map((c) => {
+    // The line this cue comes straight after: one ending exactly where the cue sits.
+    const before = c.at > 0 && spoken.find((l) => l.end === c.at);
+    const early = before ? c.actions.filter(isUnmute) : [];
+    const parts = early.length && early.length < c.actions.length
+      ? [{...c, actions: early}, {...c, actions: c.actions.filter((a) => !isUnmute(a))}]
+      : [c];
+    return parts.map((part) => {
+      const cue = {...part, id: out.length};
+      if (early.length && part.actions.every(isUnmute)) { cue.trigger = before.start; cue.early = true; }
+      out.push(cue);
+      return cue.id;
+    });
+  });
+  for (const l of lines) if (l.parts) l.parts = l.parts.flatMap((p) => (p.kind === 'cue' ? newIds[p.cue].map((id) => ({kind: 'cue', cue: id})) : [p]));
+  return out;
 }
 
 // One cue action, e.g. "UNMUTE 12", "MUTE OFFSTAGE", "GO", "SCENE 4", "NOTE Standby LX 5",
