@@ -7,7 +7,8 @@ It runs on the sound laptop, not in the HQ app: the desk takes remote commands o
 local network (OSC, port 10023), which a web server on the internet cannot reach.
 
 ## Run it
-Needs Node 22+ and Google Chrome (or Microsoft Edge). No installs.
+Needs Node 22+ and Google Chrome (or Microsoft Edge). No installs. Step-by-step theatre setup on Windows: [SETUP.md](SETUP.md).
+On Windows, double-click **Start Show Caller** in this folder.
 
 ```
 cd showcaller
