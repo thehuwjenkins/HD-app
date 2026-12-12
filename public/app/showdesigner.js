@@ -23,7 +23,7 @@ function showDesigner() {
     sdStop();
     return sdList();
   }
-  return d.kind === "mixer" ? sdMixerPage(d) : sdLightingPage(d);
+  return d.kind === "stage" ? stagePlotPage(d) : d.kind === "mixer" ? sdMixerPage(d) : sdLightingPage(d);
 }
 
 // ---------- List of designs ----------
@@ -37,6 +37,9 @@ function sdList() {
         <button class="btn secondary" onclick="sdNew('mixer','band')">Show sheet: band</button>
         <button class="btn secondary" onclick="sdNew('mixer','talk')">Show sheet: conference</button>
         <button class="btn ghost" onclick="sdMixPrint(true)">Print a blank show sheet</button>
+        <button class="btn" onclick="sdNew('stage')">New stage plot</button>
+        <button class="btn secondary" onclick="sdNew('stage','band')">Stage plot: band</button>
+        <button class="btn secondary" onclick="sdNew('stage','talk')">Stage plot: conference</button>
       </div>`
     : "";
   return panel(
@@ -46,7 +49,7 @@ function sdList() {
         ? list
             .map((s) =>
               row(
-                `<b>${esc(s.name)}</b><div class="muted">${s.kind === "mixer" ? "Show sheet · " + esc(DESKS[s.desk]?.label || "") + " · " + (s.channels || []).filter((c) => c.name).length + " inputs named" : "Lighting · " + (s.fixtures || []).length + " fixtures · " + (s.scenes || []).length + " looks · " + (s.chases || []).length + " chases"}${s.jobId && sdJobName(s.jobId) ? " · " + esc(sdJobName(s.jobId)) : ""}</div>`,
+                `<b>${esc(s.name)}</b><div class="muted">${s.kind === "stage" ? "Stage plot · " + esc(fmtM(s.stage?.w || 0)) + " × " + esc(fmtM(s.stage?.d || 0)) + " · " + (s.items || []).length + " items · " + (s.cables || []).length + " cable runs" : s.kind === "mixer" ? "Show sheet · " + esc(DESKS[s.desk]?.label || "") + " · " + (s.channels || []).filter((c) => c.name).length + " inputs named" : "Lighting · " + (s.fixtures || []).length + " fixtures · " + (s.scenes || []).length + " looks · " + (s.chases || []).length + " chases"}${s.jobId && sdJobName(s.jobId) ? " · " + esc(sdJobName(s.jobId)) : ""}</div>`,
                 `<button class="btn small" onclick="sdOpen(${s.id})">Open</button>${sdCanEdit() ? ` <button class="btn small ghost" onclick="sdCopy(${s.id})">Duplicate</button> <button class="btn small danger" onclick="sdDelete(${s.id})">Delete</button>` : ""}`,
               ),
             )
@@ -78,10 +81,11 @@ function sdNew(kind, template) {
   const id = uid();
   const base = { id, kind, name: kind === "mixer" ? "New show sheet" : "New lighting design", jobId: "", notes: "", updated: new Date().toISOString() };
   let d;
-  if (kind === "mixer") d = { ...base, venue: "", date: "", engineer: "", ...padSheet(template === "band" ? SD_BAND : template === "talk" ? SD_TALK : { desk: "SQ5" }) };
+  if (kind === "stage") d = { ...base, name: template === "band" ? "Band stage plot" : template === "talk" ? "Conference stage plot" : "New stage plot", ...starterPlot(template) };
+  else if (kind === "mixer") d = { ...base, venue: "", date: "", engineer: "", ...padSheet(template === "band" ? SD_BAND : template === "talk" ? SD_TALK : { desk: "SQ5" }) };
   else d = { ...base, ...cleanLighting(template === "starter" ? sdStarterRig() : {}) };
-  if (template === "band") d.name = "Band show sheet";
-  if (template === "talk") d.name = "Conference show sheet";
+  if (template === "band" && kind === "mixer") d.name = "Band show sheet";
+  if (template === "talk" && kind === "mixer") d.name = "Conference show sheet";
   if (template === "starter") d.name = "Starter rig";
   db.shows.push(d);
   save();
