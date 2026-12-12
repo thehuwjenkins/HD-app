@@ -341,19 +341,7 @@ function removeItemFile(id, n) {
 }
 
 // ---------- Safety documents ----------
-const DOC_SKELETONS = {
-  ra: "EVENT RISK ASSESSMENT\n\nEvent:\nDate(s):\nSite:\nAssessed by:\n\nHAZARD | WHO MIGHT BE HARMED | EXISTING CONTROLS | LIKELIHOOD x SEVERITY = RISK | FURTHER ACTION | BY WHOM / WHEN\n\n1. \n2. \n3. \n\nReview date:\n",
-  fra: "FIRE RISK ASSESSMENT\n\nEvent:\nSite:\nResponsible person:\n\n1. Fire hazards (sources of ignition, fuel, oxygen)\n2. People at risk\n3. Evaluate, remove, reduce, protect\n4. Fire detection and warning\n5. Firefighting equipment and fire points\n6. Escape routes, exits and assembly points\n7. Emergency plan and staff training\n8. Record, review, update\n",
-  ms: "METHOD STATEMENT\n\nTask:\nEvent / site:\nSupervisor:\n\nScope of work:\n\nPeople and competence:\n\nEquipment and plant:\n\nSequence of work:\n1. \n2. \n3. \n\nPPE:\n\nHazards and controls (see risk assessment):\n\nEmergency arrangements:\n",
-  hs: "EVENT SAFETY MANAGEMENT PLAN\n\n1. Event overview (dates, times, capacity, audience)\n2. Roles and responsibilities\n3. Site plan and layout\n4. Crowd management\n5. Medical and first aid\n6. Fire safety\n7. Emergency and evacuation procedures\n8. Communications\n9. Welfare and accessibility\n10. Build and derig safety\n11. Weather plan\n12. Licensing conditions\n",
-  evac: "EMERGENCY AND EVACUATION PLAN\n\nEvent:\nSite:\nEvent safety officer / person in charge:\n\n1. Raising the alarm (who decides, code words, PA message)\n2. Show stop procedure (who can stop the show, script for the stage)\n3. Partial evacuation and full evacuation routes (see site plan)\n4. Exits: number, width and stewarding\n5. Assembly points\n6. Emergency vehicle access routes and rendezvous points (RVPs)\n7. People needing assistance (disabled visitors, children)\n8. Lost children / vulnerable persons during an evacuation\n9. Liaison with police, fire and ambulance\n10. Communications (radio channels, call signs)\n11. Shelter in place / lockdown (severe weather, external threat)\n12. Re-entry and recovery\n",
-  medical: "MEDICAL AND FIRST AID NEEDS ASSESSMENT\n\nEvent:\nDate(s) and hours:\nExpected capacity (peak):\nAudience profile (age, alcohol, activities):\n\n1. Event type and risk factors\n2. Distance and journey time to nearest A&E\n3. Provision: first aiders, paramedics, doctors, ambulances\n4. Treatment area location and access\n5. Medical provider (name, CQC registration if applicable)\n6. Communications with event control\n7. Records and patient report forms\n8. Liaison with the local ambulance service\n9. Welfare and drugs/alcohol support\n",
-  crowd: "CROWD MANAGEMENT PLAN\n\nEvent:\nSite capacity (calculated):\nPeak expected attendance:\n\n1. Capacity calculation (usable area, density, exit capacity)\n2. Ingress: gates, queueing, searching, ticket checks\n3. Circulation and pinch points\n4. Front of stage arrangements and barriers\n5. Egress: routes, timings, transport\n6. Stewarding plan (numbers, positions, briefings)\n7. Monitoring crowd density and behaviour\n8. Triggers and actions (slow ingress, close areas, show stop)\n9. Communications and PA messages\n",
-  traffic: "TRAFFIC MANAGEMENT PLAN\n\nEvent:\nSite:\n\n1. Site access points and routes for traffic\n2. Separation of vehicles and pedestrians\n3. Build and derig vehicle movements, banksmen, site speed limit\n4. Parking (public, crew, traders, accessible parking)\n5. Road closures and signage (highway authority approval)\n6. Emergency vehicle routes (kept clear at all times)\n7. Public transport, taxis and drop-off\n",
-  noise: "NOISE MANAGEMENT PLAN\n\nEvent:\nSite:\nHours of amplified sound:\n\n1. Agreed limits (off-site and mix position)\n2. Monitoring positions and who monitors\n3. Speaker system design and orientation\n4. Curfew\n5. Complaints line and response\n6. Staff hearing protection (Noise at Work Regulations 2005)\n",
-  bar: "BAR MANAGEMENT PLAN\n\nEvent:\nBar operator:\nPersonal licence holder / DPS:\nLicence or TEN reference:\n\n1. Licensable hours and conditions\n2. Staffing and training (Challenge 21/25, refusals log)\n3. Preventing drunkenness and refusing service\n4. Free drinking water\n5. Drinkware (polycarbonate / plastic) and glass collection\n6. Drink spiking and welfare (Ask for Angela)\n7. Cash handling and security\n8. Cellar, CO2 and gas cylinder safety\n9. Queue management\n10. Closing procedure\n",
-  other: "",
-};
+// Full document text lives in planner-docs.js (docStarter): complete HD Events wording with only the event details to fill in.
 function planDocs(p) {
   return p.stages.flatMap((s) => s.items.filter((i) => i.doc).map((item) => ({ stage: s, item })));
 }
@@ -370,7 +358,7 @@ function planDocuments(p) {
         const d = i.doc,
           ok = d.status === "approved";
         return `<div class="panel doc ${ok ? "approved" : "draft"}"><div class="line" style="border:0;padding-top:0"><div><span class="muted">${DOC_LABELS[d.kind]}</span><h2 style="margin:0">${esc(i.title)}</h2></div><span class="tag ${ok ? "success" : "warning"}">${ok ? "✓ Approved by " + esc(d.approval.by) + " · " + hqWhen(d.approval.at) : "Draft: needs review"}</span></div>
-        ${ok ? `<pre class="doc-text">${esc(d.content)}</pre>` : `<textarea class="field doc-text" rows="14" onchange="setDocText(${i.id},this.value)" aria-label="${esc(i.title)} text">${esc(d.content || DOC_SKELETONS[d.kind])}</textarea>`}
+        ${ok ? `<pre class="doc-text">${esc(d.content)}</pre>` : `<textarea class="field doc-text" rows="24" onchange="setDocText(${i.id},this.value)" aria-label="${esc(i.title)} text">${esc(d.content || docStarter(d.kind, p, i.title))}</textarea>`}
         <div class="toolbar" style="margin-top:10px">${!me.owner ? `<span class="hint" style="margin:0">${ok ? "Approved documents can only be changed by Huw." : "Huw approves safety documents."}</span>` : ok ? `<button class="btn small secondary" onclick="unapproveDoc(${i.id})">Edit (withdraws approval)</button>` : `<button class="btn small" onclick="approveDoc(${i.id})" ${name ? "" : "disabled"}>✓ Approve as ${esc(name || "…")}</button><button class="btn small ghost" disabled title="Coming next: Claude drafts this from the event details and your past documents">Draft with AI (coming next)</button>`}<button class="btn small secondary" onclick="printDoc(${i.id})">Print / PDF</button></div></div>`;
       })
       .join("") || '<p class="empty">This plan has no safety documents. Add one from the checklist.</p>') +
@@ -390,7 +378,7 @@ function approveDoc(id) {
   const area = document.querySelector(`#planBody textarea[aria-label="${CSS.escape(item.title)} text"]`);
   if (area) item.doc.content = area.value;
   if (!name) return alert("Set the approver's name under Branding first.");
-  if (!item.doc.content.trim() || item.doc.content === DOC_SKELETONS[item.doc.kind]) return alert("This document is still the blank outline. Fill it in before approving.");
+  if (!item.doc.content.trim() || item.doc.content === docStarter(item.doc.kind, p, item.title) || item.doc.content === docStarter(item.doc.kind, null, item.title)) return alert("Fill in the event details for this event before approving.");
   if (!confirm(`I, ${name}, have reviewed “${item.title}” for ${p.title} and approve it for use.\n\nAny later change will withdraw this approval.`)) return;
   const wasDone = stageComplete(stage);
   item.doc.status = "approved";
@@ -446,5 +434,5 @@ function docHtml(p, item) {
   ${ok ? "" : '<div class="wm">DRAFT</div>'}<button onclick="print()">Print / Save as PDF</button>
   <div class="head"><div><h1>${esc(item.title)}</h1>${esc(DOC_LABELS[d.kind])} · ${esc(p.title)}</div><div>${esc(db.company?.name || "HD Events")}<br>${p.eventDate ? esc(fmtDay(p.eventDate, { day: "numeric", month: "long", year: "numeric" })) : ""}</div></div>
   <div class="stamp">${ok ? "APPROVED by " + esc(d.approval.by) + " on " + esc(hqWhen(d.approval.at)) + " · ref " + esc(d.approval.hash) : "DRAFT: NEEDS REVIEW. Not approved for use."}</div>
-  <pre>${esc(d.content || DOC_SKELETONS[d.kind])}</pre></body></html>`;
+  <pre>${esc(d.content || docStarter(d.kind, p, item.title))}</pre></body></html>`;
 }
