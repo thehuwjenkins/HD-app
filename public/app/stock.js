@@ -442,6 +442,20 @@ export function quoteSummary(job,{vatRegistered=false}={}){
   const vat=vatRegistered?Math.round(net*20)/100:0;
   return {totals,sections:totals.filter(x=>x.name!==CREW_CATEGORY),crew,sub,discount,net,vat,gross:Math.round((net+vat)*100)/100};
 }
+// Detailed (itemised) quote: every equipment line under its section, with qty, rate and total.
+// Lines priced at nothing show as "Included" (e.g. free items in a package). Crew stays in quoteSummary().crew.
+export function quoteItemLines(job){
+  const order=c=>(QUOTE_SECTIONS.indexOf(c)+1)||99;
+  const groups=new Map();
+  for(const k of job.kit||[]){
+    const c=k.category||'Audio';if(c===CREW_CATEGORY)continue;
+    if(!groups.has(c))groups.set(c,[]);
+    const total=Math.round(lineAmount(k)*100)/100;
+    groups.get(c).push({item:k.item,qty:Number(k.qty)||0,rate:Number(k.price)||0,total,included:!total,note:k.package?'part of '+k.package:k.accessoryOf?'for '+k.accessoryOf:''});
+  }
+  return [...groups].sort(([a],[b])=>order(a)-order(b)).map(([name,lines])=>({name,lines,total:Math.round(lines.reduce((s,l)=>s+l.total,0)*100)/100}));
+}
+export const QUOTE_STYLES=[['category','By category (Audio, Lighting, Power, Crew…)'],['itemised','Detailed (every item with its price)']];
 // Next invoice number: HD-1001, HD-1002, … (one higher than any used so far).
 export function nextInvoiceNo(jobs=[]){return 'HD-'+(jobs.reduce((m,j)=>Math.max(m,Number(String(j.invoiceNo||'').replace(/\D/g,''))||0),1000)+1);}
 // How many of an item are free for a job's dates (owned, minus out of service, kept in packages, and
@@ -516,4 +530,4 @@ export function jobTerms(job,company={},client={}){
   return {kind,title:String(company[kind==='install'?'termsInstallTitle':'termsHireTitle']||'').trim()||TERMS_KINDS[kind],text};
 }
 // Shared with the browser: the owner page loads this file as a module and uses the same checks.
-if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

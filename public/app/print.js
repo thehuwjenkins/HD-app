@@ -157,8 +157,12 @@ function billingTable(j) {
   const t = jobTotals(j);
   const crew = (j.kit || []).filter((k) => isCrewLine(k) && lineTotal(k) > 0);
   const sections = t.totals.filter((x) => x.name !== CREW_CAT);
+  const itemRows = () =>
+    quoteItemLines(j)
+      .map((g) => `<tr class="cat"><td colspan="3">${esc(g.name)}</td><td class="num">${pMoney(g.total)}</td></tr>` + g.lines.map((l) => `<tr><td>${esc(l.item)}${l.note ? ` <span class="muted">(${esc(l.note)})</span>` : ""}</td><td>${l.qty}</td><td class="num">${l.included ? "Included" : pMoney(l.rate)}</td><td class="num">${l.included ? "" : pMoney(l.total)}</td></tr>`).join(""))
+      .join("");
   const rows =
-    sections.map((x) => `<tr><td>${esc(x.name)}${x.name === "Transport" || x.name === "Install" ? "" : " equipment"}</td><td></td><td></td><td class="num">${pMoney(x.total)}</td></tr>`).join("") +
+    (j.quoteStyle === "itemised" ? itemRows() : sections.map((x) => `<tr><td>${esc(x.name)}${x.name === "Transport" || x.name === "Install" ? "" : " equipment"}</td><td></td><td></td><td class="num">${pMoney(x.total)}</td></tr>`).join("")) +
     (crew.length ? `<tr class="cat"><td colspan="4">Crew</td></tr>` + crew.map((k) => `<tr><td>${esc(k.item)}</td><td>${crewQtyText(k)}</td><td class="num">${pMoney(k.price)} / ${k.unit === "hour" ? "hour" : "day"}</td><td class="num">${pMoney(lineTotal(k))}</td></tr>`).join("") : "");
   return `<table><thead><tr><th>Description</th><th style="width:20%">Quantity</th><th class="num" style="width:18%">Rate</th><th class="num" style="width:16%">Total</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No priced items yet.</td></tr>'}</tbody></table>${totalsTable(t)}`;
 }
@@ -173,15 +177,15 @@ function billTo(j) {
 }
 
 // ---------- Quote ----------
-function printQuote(id) {
-  const j = db.jobs.find((x) => String(x.id) === String(id));
+function printQuote(id, draft) {
+  const j = draft || db.jobs.find((x) => String(x.id) === String(id));
   if (!j || !me.money) return;
   const t = jobTotals(j),
     info = db.company || {};
   const body = `<div class="grid"><div><h3>Prepared for</h3>${billTo(j)}</div><div><h3>Event</h3>${esc(j.title)}<br>${esc(j.venue || "")}<br>${esc(fmtRange(j))}</div></div>
     <h2>Quotation</h2>${billingTable(j)}
     <div class="note">${info.vatNumber ? "Prices include VAT at 20% where shown." : "We are not currently VAT registered, so no VAT is charged. If we become VAT registered before your event, VAT at the standard rate will be added to any amount invoiced after our registration date."} This quotation is valid for 30 days. Equipment is reserved only once the booking is confirmed.${info.paymentTerms ? "\n\nPayment terms: " + esc(info.paymentTerms) : ""}</div>`;
-  return printDocument("Quotation", "Ref " + j.id, body, { lead: j.title });
+  return printDocument(draft ? "Quotation (preview)" : "Quotation", draft && j.id < 0 ? "" : "Ref " + j.id, body, { lead: j.title });
 }
 
 // ---------- Invoice ----------

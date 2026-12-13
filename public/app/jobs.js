@@ -63,7 +63,7 @@ let jobEditorOpen = false;
 function jobEditor() {
   const j = db.jobs.find((x) => x.id === editingJob) || (jobFromTemplate ? { ...jobFromTemplate } : {});
   return `<form id="jobForm" class="job-workspace${editingJob && jobEditorTab === "email" ? " show-email" : ""}" onsubmit="saveJob(event)" oninput="if(event.target.name==='start'||event.target.name==='end')refreshKitResults()">
-  <div class="jw-top"><button type="button" class="btn small ghost" onclick="cancelEdit()">← All jobs</button><h2>${editingJob ? "Edit job · " + esc(j.title) : jobFromTemplate ? "New job from template · " + esc(jobFromTemplate.name) : "New job"}</h2>${editingJob ? stageTag(j) : ""}${editingJob ? jobTabsBar(j) : ""}<span class="grow"></span>${canWrite("jobTemplates") ? `<button class="btn secondary" type="button" onclick="saveAsTemplate()">Save as template</button>` : ""}<button class="btn secondary" type="button" onclick="cancelEdit()">Cancel</button><button class="btn" type="submit">${editingJob ? "Save changes" : "Save job"}</button></div>
+  <div class="jw-top"><button type="button" class="btn small ghost" onclick="cancelEdit()">← All jobs</button><h2>${editingJob ? "Edit job · " + esc(j.title) : jobFromTemplate ? "New job from template · " + esc(jobFromTemplate.name) : "New job"}</h2>${editingJob ? stageTag(j) : ""}${editingJob ? jobTabsBar(j) : ""}<span class="grow"></span>${me.money ? `<button class="btn secondary" type="button" onclick="previewQuote()">👁 View quote</button>` : ""}${canWrite("jobTemplates") ? `<button class="btn secondary" type="button" onclick="saveAsTemplate()">Save as template</button>` : ""}<button class="btn secondary" type="button" onclick="cancelEdit()">Cancel</button><button class="btn" type="submit">${editingJob ? "Save changes" : "Save job"}</button></div>
   <details class="jw-detailbox panel" ${!editingJob || !j.title ? "open" : ""}><summary><h3>Job details</h3><span class="muted">${esc(jobDetailsSummary(j))}</span><span class="jw-edit">Edit</span></summary><section class="jw-details">
     <label><span class="muted">Job name</span><input class="field" name="title" required oninvalid="this.closest('details').open=true" value="${esc(j.title || "")}" placeholder="e.g. Brangwyn Hall awards"></label>
     <label><span class="muted">Client</span><select class="field" name="clientId" onchange="applyClientDefaults(this.value)">${clientOptions(j.clientId)}</select><button type="button" class="btn small secondary" style="margin-top:6px" onclick="quickClient()">+ Create client</button></label>
@@ -87,10 +87,12 @@ function jobEditor() {
     <div id="kitResults" class="kit-modal-list"></div>
   </div></div>
   <section class="jw-list"><div class="panel jw-sticky"><h3>Totals</h3>
+    <label class="money-only quote-style"><span class="muted">Quote layout the client sees</span><select class="field" name="quoteStyle">${QUOTE_STYLES.map(([v, l]) => `<option value="${v}" ${v === (j.quoteStyle || "category") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+    <button type="button" class="btn secondary money-only" style="width:100%;margin:10px 0 6px" onclick="previewQuote()">👁 View quote</button>
     <div class="money-only job-money"><label><span class="muted">Discount (£)</span><input class="field" type="number" name="discount" min="0" step="0.01" value="${Number(j.discount) || 0}" oninput="refreshKit()"></label><label><span class="muted">Discount %</span><input class="field" type="number" name="discountPct" min="0" max="100" step="0.5" value="${jobDefault(j, "discountPct")}" oninput="refreshKit()"></label><label><span class="muted">Deposit %</span><input class="field" type="number" name="depositPct" min="0" max="100" step="5" value="${jobDefault(j, "depositPct")}"></label></div>
     <div id="quoteTotals">${quoteTotals(draftKit)}</div>
     ${vehiclePicker(j)}<div id="loadResult">${loadResult(j.vehicleIds || [])}</div>${vehicleList().length ? `<button type="button" class="btn small secondary" style="margin-top:10px" onclick="openLoadPlanner()">Plan the van load</button>` : ""}
-    <p class="hint">Unit prices stay internal: quotes and invoices show a total per equipment section, with crew itemised.</p>
+    <p class="hint">By category, unit prices stay internal and the client sees one total per section, with crew itemised. Detailed lists every item with its price.</p>
     <button class="btn big" type="submit" style="width:100%">${editingJob ? "Save changes" : "Save job"}</button></div></section>
   ${editingJob ? jobEmailSection() : ""}</form>`;
 }
@@ -120,6 +122,14 @@ function kitResults(q) {
         <div class="kb-add"><input class="field" type="number" min="1" value="1" id="kbq_${i.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();addFromBrowser(${i.id})}" aria-label="How many ${esc(i.name)}"><button type="button" class="btn small" onclick="addFromBrowser(${i.id})">Add to quote</button></div></div>`;
     })
     .join("")}</div>`;
+}
+// The quote as the client will see it, from what's on screen now (saved or not).
+function previewQuote() {
+  const f = $("jobForm");
+  if (!f) return;
+  const d = Object.fromEntries(new FormData(f));
+  const saved = db.jobs.find((x) => x.id === editingJob) || {};
+  printQuote(null, { ...saved, ...d, id: editingJob ?? -1, client: clientName(d.clientId), discount: Number(d.discount) || 0, discountPct: Number(d.discountPct) || 0, kit: draftKit.map((k) => ({ ...k })) });
 }
 // ---------- Equipment browser: a pop-up over the quote; it closes once something is added ----------
 function jobDetailsSummary(j) {

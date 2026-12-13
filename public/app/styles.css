@@ -1011,3 +1011,4 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .mail-reply-row label { display: flex; flex-direction: column; gap: 4px; }
 .mail-reply textarea { width: 100%; }
 @media (max-width: 820px) { .mail-reply-row { grid-template-columns: 1fr; } .mail-msg { max-width: 100%; } .mail-thread { max-height: none; overflow: visible; } }
+.quote-style { display: flex; flex-direction: column; gap: 4px; }
