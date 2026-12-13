@@ -83,8 +83,9 @@ function jobEditor() {
   </section>
   <div class="kit-modal" id="kitModal" hidden onclick="if(event.target===this)closeKitBrowser()"><div class="kit-modal-box panel" role="dialog" aria-label="Add equipment">
     <div class="kit-modal-head"><div><h3 style="margin:0">Add equipment</h3><span class="muted" id="kitDatesNote"></span></div><button type="button" class="kit-x" onclick="closeKitBrowser()" aria-label="Close">×</button></div>
-    <div class="toolbar"><input class="field" style="flex:1;min-width:180px" id="kitSearch" autocomplete="off" placeholder="Type what you need, e.g. Nexo, XLR, SQ5, or scroll the list" oninput="searchKit(this.value)" onkeydown="if(event.key==='Enter')event.preventDefault()"><select class="field" style="max-width:210px" id="kitCategory" aria-label="Filter equipment by category" onchange="searchKit($('kitSearch').value)"><option value="">All categories</option>${inventoryCats().map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
+    <div class="toolbar"><input class="field" style="flex:1;min-width:180px" id="kitSearch" autocomplete="off" placeholder="Type what you need, e.g. Nexo, XLR, SQ5, or scroll the list" oninput="searchKit(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(event.ctrlKey||event.metaKey)addPicked()}"><select class="field" style="max-width:210px" id="kitCategory" aria-label="Filter equipment by category" onchange="searchKit($('kitSearch').value)"><option value="">All categories</option>${inventoryCats().map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
     <div id="kitResults" class="kit-modal-list"></div>
+    <div class="kit-modal-foot"><span class="muted" id="kitPickSummary"></span><button type="button" class="btn small ghost" id="kitPickClear" hidden onclick="clearPicks()">Clear</button><button type="button" class="btn secondary" onclick="closeKitBrowser()">Close</button><button type="button" class="btn" id="kitPickAdd" disabled onclick="addPicked()">Add to quote</button></div>
   </div></div>
   <section class="jw-list"><div class="panel jw-sticky"><h3>Totals</h3>
     <label class="money-only quote-style"><span class="muted">Quote layout the client sees</span><select class="field" name="quoteStyle">${QUOTE_STYLES.map(([v, l]) => `<option value="${v}" ${v === (j.quoteStyle || "category") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
@@ -117,9 +118,10 @@ function kitResults(q) {
       const free = freeFor(job, db, i.name);
       const left = free - onJob;
       const head = i.category !== lastCat ? `<div class="kb-cat">${esc((lastCat = i.category) || "Other")}</div>` : "";
-      return `${head}<div class="kb-row ${onJob ? "on-job" : ""}"><div class="kb-name"><b>${esc(i.name)}</b><span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}${i.accessories?.length ? " · with accessories" : ""}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
+      const pick = kitPick.get(i.id) || 0;
+      return `${head}<div class="kb-row ${onJob ? "on-job" : ""} ${pick ? "picked" : ""}" id="kbr_${i.id}" onclick="if(!event.target.closest('.kb-add'))pickKit(${i.id},1)"><div class="kb-name"><b>${esc(i.name)}</b><span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}${i.accessories?.length ? " · with accessories" : ""}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
         <span class="kb-free ${left < 0 ? "short" : left === 0 ? "none" : ""}" title="${dated ? "Free on this job's dates" : "Not booked out right now (set dates to check them)"}">${left < 0 ? `${-left} short` : `${left} ${dated ? "free" : "available"}`}</span>
-        <div class="kb-add"><input class="field" type="number" min="1" value="1" id="kbq_${i.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();addFromBrowser(${i.id})}" aria-label="How many ${esc(i.name)}"><button type="button" class="btn small" onclick="addFromBrowser(${i.id})">Add to quote</button></div></div>`;
+        <div class="kb-add"><button type="button" class="kb-step" onclick="pickKit(${i.id},-1)" aria-label="One fewer ${esc(i.name)}">−</button><input class="field" type="number" min="0" value="${pick || ""}" placeholder="0" id="kbq_${i.id}" oninput="setPick(${i.id},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();$('kitSearch').focus();$('kitSearch').select()}" aria-label="How many ${esc(i.name)}"><button type="button" class="kb-step" onclick="pickKit(${i.id},1)" aria-label="One more ${esc(i.name)}">+</button></div></div>`;
     })
     .join("")}</div>`;
 }
@@ -153,25 +155,56 @@ function closeKitBrowser() {
   document.body.classList.remove("kit-modal-open");
 }
 document.addEventListener("keydown", (e) => e.key === "Escape" && closeKitBrowser());
-function addFromBrowser(id) {
-  const i = db.inventory.find((x) => x.id === id);
-  if (!i) return;
-  const qty = Number($("kbq_" + id)?.value) || 1;
-  addKitById(id, qty);
-  closeKitBrowser();
-  const n = draftKit.findIndex((k) => k.item === i.name && !k.accessoryOf && !k.pkg);
-  const line = document.querySelector(`#kitRows .kit-line[data-n="${n}"]`);
-  if (line) {
-    line.scrollIntoView({ block: "center", behavior: "smooth" });
-    line.classList.add("just-added");
+// Items chosen in the browser (inventory id → how many). They stay chosen across searches until added.
+const kitPick = new Map();
+function setPick(id, qty) {
+  qty = Math.max(0, Math.round(Number(qty) || 0));
+  if (qty) kitPick.set(id, qty);
+  else kitPick.delete(id);
+  const row = $("kbr_" + id);
+  if (row) row.classList.toggle("picked", !!qty);
+  pickSummary();
+}
+function pickKit(id, step) {
+  setPick(id, (kitPick.get(id) || 0) + step);
+  const q = $("kbq_" + id);
+  if (q) q.value = kitPick.get(id) || "";
+}
+function pickSummary() {
+  const n = [...kitPick.values()].reduce((a, b) => a + b, 0);
+  const lines = kitPick.size;
+  const s = $("kitPickSummary"), btn = $("kitPickAdd"), clr = $("kitPickClear");
+  if (s) s.textContent = lines ? `${n} item${n === 1 ? "" : "s"} selected (${lines} line${lines === 1 ? "" : "s"})` : "Click an item, or use + and −, to select it. Search again to pick more.";
+  if (btn) {
+    btn.disabled = !lines;
+    btn.textContent = lines ? `Add ${n} to quote` : "Add to quote";
   }
+  if (clr) clr.hidden = !lines;
+}
+function clearPicks() {
+  kitPick.clear();
+  refreshKitResults();
+}
+function addPicked() {
+  if (!kitPick.size) return;
+  const added = [...kitPick].map(([id, qty]) => [db.inventory.find((x) => x.id === id), qty]).filter(([i]) => i);
+  kitPick.clear();
+  for (const [i, qty] of added) addKitById(i.id, qty);
+  closeKitBrowser();
+  // Show what came in without moving the page.
+  const names = new Set(added.map(([i]) => i.name));
+  draftKit.forEach((k, n) => {
+    if (names.has(k.item) && !k.accessoryOf && !k.pkg) document.querySelector(`#kitRows .kit-line[data-n="${n}"]`)?.classList.add("just-added");
+  });
 }
 function searchKit(q) {
   $("kitResults").innerHTML = kitResults(q);
+  $("kitResults").scrollTop = 0;
 }
 function refreshKitResults() {
   const el = $("kitResults");
   if (el) el.innerHTML = kitResults($("kitSearch")?.value || "");
+  pickSummary();
   const note = $("kitDatesNote");
   if (note) {
     const j = draftJob();
@@ -389,6 +422,7 @@ function editJob(id) {
 }
 function cancelEdit() {
   closeKitBrowser();
+  kitPick.clear();
   editingJob = null;
   jobFromTemplate = null;
   draftKit = [];
