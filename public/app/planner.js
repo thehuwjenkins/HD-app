@@ -116,7 +116,7 @@ function createPlan(e) {
   let jobId = Number(d.jobId) || null;
   if (!jobId && canWrite("jobs")) {
     jobId = uid();
-    db.jobs.push({ id: jobId, title: d.title, stage: "enquiry", booking: "Draft", start: d.eventDate || "", end: d.endDate || d.eventDate || "", venue: d.venue, client: "", contact: "", load: "", notes: "", kit: [] });
+    db.jobs.push({ id: jobId, quoteNo: nextQuoteNo(db.jobs), title: d.title, stage: "enquiry", booking: "Draft", start: d.eventDate || "", end: d.endDate || d.eventDate || "", venue: d.venue, client: "", contact: "", load: "", notes: "", kit: [] });
   }
   const plan = {
     id: uid(),

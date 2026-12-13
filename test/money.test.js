@@ -40,3 +40,11 @@ test('withPayments keeps paidAt in step with the payments', () => {
   assert.equal(j.paidAt, undefined, 'a refund can make it unpaid again');
   assert.equal(withPayments(j, []).payments, undefined);
 });
+
+test('quote references start at HDE0082 and count up', async () => {
+  const {nextQuoteNo, quoteRef} = await import('../public/app/stock.js');
+  assert.equal(nextQuoteNo([]), 'HDE0082');
+  assert.equal(nextQuoteNo([{quoteNo: 'HDE0082'}, {quoteNo: 'HDE0090'}, {}]), 'HDE0091');
+  assert.equal(quoteRef({id: 5, quoteNo: 'HDE0083'}), 'HDE0083');
+  assert.equal(quoteRef({id: 5}), 'Ref 5');
+});

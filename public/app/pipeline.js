@@ -142,7 +142,7 @@ function sendToClient(id, kind, why = "") {
   const c = db.clients.find((x) => String(x.id) === String(j.clientId)) || {};
   const co = db.company?.name || "HD Events";
   const total = money(quoteSummary(j, { vatRegistered: !!db.company?.vatNumber }).gross);
-  let subject = kind === "quote" ? `Quotation: ${j.title}` : `Invoice ${j.invoiceNo}: ${j.title}`;
+  let subject = kind === "quote" ? `Quotation ${quoteRef(j)}: ${j.title}` : `Invoice ${j.invoiceNo}: ${j.title}`;
   let body =
     kind === "quote"
       ? `Hello${c.name ? " " + c.name.split(" ")[0] : ""},\n\nThank you for your enquiry. Your quotation for ${j.title}${j.start ? " (" + fmtRange(j) + ")" : ""} is ready: ${total}.\n\nYou can view it, save it as a PDF and accept it online here:\n${link}\n\nAny questions, just reply to this email.\n\nKind regards,\n${co}`

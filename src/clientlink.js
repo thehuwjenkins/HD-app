@@ -2,7 +2,7 @@
 // token is the key, and the page shows just that one job's quote. The client can accept it online.
 // After acceptance the same link shows the invoice with payment details.
 import {loadState, applyChanges, Conflict, Invalid} from './store.js';
-import {quoteSummary, quoteItemLines, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus} from '../public/app/stock.js';
+import {quoteSummary, quoteItemLines, quoteRef, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus} from '../public/app/stock.js';
 import {stripeReady, cardCharge, createCheckout, rememberSession, confirmSessions} from './payments.js';
 import {escapeText as e} from './pages.js';
 import {sameSite} from './crew.js';
@@ -76,7 +76,7 @@ function render(state, job, msg = '') {
   const accepted = !!job.acceptedAt;
   const isInvoice = accepted && job.invoiceNo;
   const contact = [co.address, [co.phone, co.email].filter(Boolean).join(' · '), co.website].filter(Boolean).map(e).join('<br>');
-  const ref = isInvoice ? job.invoiceNo : 'Ref ' + job.id;
+  const ref = isInvoice ? job.invoiceNo : quoteRef(job);
   const itemRows = () => quoteItemLines(job).map((g) => `<tr class="cat"><td colspan="3">${e(g.name)}</td><td class="num">${money(g.total)}</td></tr>` + g.lines.map((l) => `<tr><td>${e(l.item)}${l.note ? ` <span class="muted">(${e(l.note)})</span>` : ''}</td><td>${l.qty}</td><td class="num">${l.included ? 'Included' : money(l.rate)}</td><td class="num">${l.included ? '' : money(l.total)}</td></tr>`).join('')).join('');
   const rows = (job.quoteStyle === 'itemised' ? itemRows() : q.sections.map((x) => `<tr><td>${e(x.name)}${['Transport', 'Install'].includes(x.name) ? '' : ' equipment'}</td><td></td><td></td><td class="num">${money(x.total)}</td></tr>`).join(''))
     + (q.crew.length ? '<tr class="cat"><td colspan="4">Crew</td></tr>' + q.crew.map((k) => `<tr><td>${e(k.role)}</td><td>${k.people} crew × ${k.time} ${k.unit}${k.time === 1 ? '' : 's'}</td><td class="num">${money(k.rate)} / ${k.unit}</td><td class="num">${money(k.total)}</td></tr>`).join('') : '');
