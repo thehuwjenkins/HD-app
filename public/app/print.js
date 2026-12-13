@@ -162,7 +162,7 @@ function billingTable(j) {
       .map((g) => `<tr class="cat"><td colspan="3">${esc(g.name)}</td><td class="num">${pMoney(g.total)}</td></tr>` + g.lines.map((l) => `<tr><td>${esc(l.item)}${l.note ? ` <span class="muted">(${esc(l.note)})</span>` : ""}</td><td>${l.qty}</td><td class="num">${l.included ? "Included" : pMoney(l.rate)}</td><td class="num">${l.included ? "" : pMoney(l.total)}</td></tr>`).join(""))
       .join("");
   const rows =
-    (j.quoteStyle === "itemised" ? itemRows() : sections.map((x) => `<tr><td>${esc(x.name)}${x.name === "Transport" || x.name === "Install" ? "" : " equipment"}</td><td></td><td></td><td class="num">${pMoney(x.total)}</td></tr>`).join("")) +
+    ((j.quoteStyle || db.company?.quoteStyle) === "itemised" ? itemRows() : sections.map((x) => `<tr><td>${esc(x.name)}${x.name === "Transport" || x.name === "Install" ? "" : " equipment"}</td><td></td><td></td><td class="num">${pMoney(x.total)}</td></tr>`).join("")) +
     (crew.length ? `<tr class="cat"><td colspan="4">Crew</td></tr>` + crew.map((k) => `<tr><td>${esc(k.item)}</td><td>${crewQtyText(k)}</td><td class="num">${pMoney(k.price)} / ${k.unit === "hour" ? "hour" : "day"}</td><td class="num">${pMoney(lineTotal(k))}</td></tr>`).join("") : "");
   return `<table><thead><tr><th>Description</th><th style="width:20%">Quantity</th><th class="num" style="width:18%">Rate</th><th class="num" style="width:16%">Total</th></tr></thead><tbody>${rows || '<tr><td colspan="4">No priced items yet.</td></tr>'}</tbody></table>${totalsTable(t)}`;
 }

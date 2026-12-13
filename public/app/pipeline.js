@@ -128,6 +128,13 @@ function ensureQuoteLink(j) {
   return clientLink(j);
 }
 // The "email the client" window: To, subject and message filled in, with the client's link.
+// Quote layout chosen in the send dialog: saved on the job straight away (the client's link uses it).
+function setQuoteStyle(id, style) {
+  const j = db.jobs.find((x) => x.id === id);
+  if (!j) return;
+  j.quoteStyle = style;
+  save();
+}
 function sendToClient(id, kind, why = "") {
   const j = db.jobs.find((x) => x.id === id);
   if (!j) return;
@@ -158,6 +165,7 @@ function sendToClient(id, kind, why = "") {
     <div class="form" style="margin-top:12px">
       <label class="wide"><span class="muted">To</span><input class="field" id="sendTo" type="email" value="${esc(c.email || "")}" placeholder="client@example.com"></label>
       <label class="wide"><span class="muted">Subject</span><input class="field" id="sendSubject" value="${esc(subject)}"></label>
+      ${kind !== "reminder" && me.money ? `<div class="wide quote-style-bar"><span class="muted">Client sees</span><div class="seg">${QUOTE_STYLES.map(([v, , short]) => `<label><input type="radio" name="sendQuoteStyle" value="${v}" ${v === (j.quoteStyle || db.company?.quoteStyle || "category") ? "checked" : ""} onchange="setQuoteStyle(${j.id},this.value)"><span>${esc(short)}</span></label>`).join("")}</div><button type="button" class="btn small secondary" onclick="printQuote(${j.id})">👁 View quote</button></div>` : ""}
       <label class="wide"><span class="muted">Message</span><textarea class="field" id="sendBody" rows="11">${esc(body)}</textarea></label>
     </div>
     ${viaGmail ? `<p class="hint">Sends from <b>${esc(driveInfo.account)}</b> through Gmail; it appears in your Sent folder and the client's replies show on this job.</p>` : me.owner && driveInfo?.connected ? `<p class="hint">To send straight from HQ, reconnect Google under Branding and allow Gmail.</p>` : ""}

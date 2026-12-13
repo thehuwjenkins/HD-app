@@ -455,7 +455,7 @@ export function quoteItemLines(job){
   }
   return [...groups].sort(([a],[b])=>order(a)-order(b)).map(([name,lines])=>({name,lines,total:Math.round(lines.reduce((s,l)=>s+l.total,0)*100)/100}));
 }
-export const QUOTE_STYLES=[['category','By category (Audio, Lighting, Power, Crew…)'],['itemised','Detailed (every item with its price)']];
+export const QUOTE_STYLES=[['category','By category (Audio, Lighting, Power, Crew…)','By category'],['itemised','Detailed (every item with its price)','Detailed: every item']];
 // Quote reference: HDE0082, HDE0083, … (one higher than any used so far, starting at HDE0082).
 export const QUOTE_NO_START=82;
 export function nextQuoteNo(jobs=[]){const n=jobs.reduce((m,j)=>Math.max(m,Number(String(j.quoteNo||'').replace(/\D/g,''))||0),QUOTE_NO_START-1)+1;return 'HDE'+String(n).padStart(4,'0');}
