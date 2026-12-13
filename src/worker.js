@@ -13,7 +13,7 @@ import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
 import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
-import {sendMail,syncReplies,mailSummary,jobMail} from './gmail.js';
+import {sendMail,syncReplies,mailSummary,jobMail,jobThread} from './gmail.js';
 import {viewSummary,jobViews} from './tracking.js';
 import {syncCalendar} from './calendar.js';
 import {STATIC} from './static.gen.js';
@@ -62,7 +62,7 @@ async function api(req,env,url,email,owner){
   if(!owner&&migrated)who=whoIs(env,email,(await loadState(env)).state);
   const member=who.kind==='member';
   if(!owner&&!member)return reply('Forbidden',403);
-  if(member&&!['/api/changes','/api/activity','/api/activity/job','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
+  if(member&&!['/api/changes','/api/activity','/api/activity/job','/api/mail/thread','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
 
   if(method==='POST'&&path==='/api/migrate'){
     const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -139,6 +139,13 @@ async function api(req,env,url,email,owner){
     if(!/^\d{1,20}$/.test(id))return reply('Unknown job',400);
     return json({views:await jobViews(env,id),mail:await jobMail(env,id)});
   }
+  // The whole email conversation on one job, for the job's Email tab.
+  if(method==='GET'&&path==='/api/mail/thread'){
+    if(!owner&&!who.sections?.includes('jobs'))return reply('Forbidden',403);
+    const id=url.searchParams.get('id')||'';
+    if(!/^\d{1,20}$/.test(id))return reply('Unknown job',400);
+    return guarded(async()=>json(await jobThread(env,id)));
+  }
   // Send an email from the owner's Google Workspace address (quotes, invoices, reminders).
   if(method==='POST'&&path==='/api/mail/send'){
     const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -147,7 +154,7 @@ async function api(req,env,url,email,owner){
       const jobId=/^\d{1,20}$/.test(String(b.jobId??''))?String(b.jobId):null;
       const kind=['quote','invoice','reminder','other'].includes(b.kind)?b.kind:'other';
       const {state}=await loadState(env);
-      const r=await sendMail(env,{jobId,kind,to:b.to,subject:b.subject,text:b.body,thread:kind==='reminder',fromName:state.company?.name||'HD Events',from:state.company?.sendFrom||'',by:email});
+      const r=await sendMail(env,{jobId,kind,to:b.to,subject:b.subject,text:b.body,thread:kind==='reminder'||(b.thread===true&&jobId!=null),fromName:state.company?.name||'HD Events',from:state.company?.sendFrom||'',by:email});
       return json(r);
     });
   }
