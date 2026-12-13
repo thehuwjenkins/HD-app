@@ -1,7 +1,7 @@
 // One kit line in the job editor.
 function kitLine(k, n) {
   return (
-          `<div class="kit-line ${isCrewLine(k) ? "crew" : ""} ${k.accessoryOf ? "accessory" : ""}"><div class="kit-line-head"><div><b>${k.accessoryOf ? "↳ " : ""}${esc(k.item)}</b><span class="muted">${isCrewLine(k) ? "Crew" : k.accessoryOf ? "Accessory of " + esc(k.accessoryOf) : esc(k.category || "Audio")}${k.package ? " · in " + esc(k.package) : ""}${k.included ? " · included free" : ""}</span></div><b class="kit-line-total money-only">${money(lineTotal(k))}</b><button class="kit-x" type="button" onclick="removeKit(${n})" aria-label="Remove ${esc(k.item)}">×</button></div>
+          `<div data-n="${n}" class="kit-line ${isCrewLine(k) ? "crew" : ""} ${k.accessoryOf ? "accessory" : ""}"><div class="kit-line-head"><div><b>${k.accessoryOf ? "↳ " : ""}${esc(k.item)}</b><span class="muted">${isCrewLine(k) ? "Crew" : k.accessoryOf ? "Accessory of " + esc(k.accessoryOf) : esc(k.category || "Audio")}${k.package ? " · in " + esc(k.package) : ""}${k.included ? " · included free" : ""}</span></div><b class="kit-line-total money-only">${money(lineTotal(k))}</b><button class="kit-x" type="button" onclick="removeKit(${n})" aria-label="Remove ${esc(k.item)}">×</button></div>
           <div class="kit-line-fields">${
             isCrewLine(k)
               ? `<label><span class="muted">Crew</span><input class="field" type="number" min="1" value="${k.qty}" onchange="setKitField(${n},'qty',this.value)"></label><label><span class="muted">How long</span><span class="time-unit"><input class="field" type="number" min="0.5" step="0.5" value="${Number(k.time) || 1}" onchange="setKitField(${n},'time',this.value)"><select class="field" onchange="setKitField(${n},'unit',this.value)"><option value="day" ${k.unit !== "hour" ? "selected" : ""}>days</option><option value="hour" ${k.unit === "hour" ? "selected" : ""}>hours</option></select></span></label><label class="money-only"><span class="muted">Rate per ${k.unit === "hour" ? "hour" : "day"} (£)</span><input class="field" type="number" min="0" step="0.01" value="${Number(k.price) || 0}" onchange="setKitField(${n},'price',this.value)"></label>`
@@ -64,8 +64,8 @@ function jobEditor() {
   const j = db.jobs.find((x) => x.id === editingJob) || (jobFromTemplate ? { ...jobFromTemplate } : {});
   return `<form id="jobForm" class="job-workspace${editingJob && jobEditorTab === "email" ? " show-email" : ""}" onsubmit="saveJob(event)" oninput="if(event.target.name==='start'||event.target.name==='end')refreshKitResults()">
   <div class="jw-top"><button type="button" class="btn small ghost" onclick="cancelEdit()">← All jobs</button><h2>${editingJob ? "Edit job · " + esc(j.title) : jobFromTemplate ? "New job from template · " + esc(jobFromTemplate.name) : "New job"}</h2>${editingJob ? stageTag(j) : ""}${editingJob ? jobTabsBar(j) : ""}<span class="grow"></span>${canWrite("jobTemplates") ? `<button class="btn secondary" type="button" onclick="saveAsTemplate()">Save as template</button>` : ""}<button class="btn secondary" type="button" onclick="cancelEdit()">Cancel</button><button class="btn" type="submit">${editingJob ? "Save changes" : "Save job"}</button></div>
-  <section class="jw-details panel"><h3 class="jw-full">Job details</h3>
-    <label><span class="muted">Job name</span><input class="field" name="title" required value="${esc(j.title || "")}" placeholder="e.g. Brangwyn Hall awards"></label>
+  <details class="jw-detailbox panel" ${!editingJob || !j.title ? "open" : ""}><summary><h3>Job details</h3><span class="muted">${esc(jobDetailsSummary(j))}</span><span class="jw-edit">Edit</span></summary><section class="jw-details">
+    <label><span class="muted">Job name</span><input class="field" name="title" required oninvalid="this.closest('details').open=true" value="${esc(j.title || "")}" placeholder="e.g. Brangwyn Hall awards"></label>
     <label><span class="muted">Client</span><select class="field" name="clientId" onchange="applyClientDefaults(this.value)">${clientOptions(j.clientId)}</select><button type="button" class="btn small secondary" style="margin-top:6px" onclick="quickClient()">+ Create client</button></label>
     <label><span class="muted">Venue / address</span><input class="field" name="venue" value="${esc(j.venue || "")}"></label>
     <label><span class="muted">Collect / prep from</span><input class="field" type="datetime-local" name="start" value="${esc(inputTime(j.start, false))}"></label>
@@ -75,14 +75,18 @@ function jobEditor() {
     <label><span class="muted">Lead crew member</span><select class="field" name="staffId"><option value="">Select staff</option>${db.staff.map((m) => `<option value="${m.id}" ${String(m.id) === String(j.staffId) ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
     <label><span class="muted">Load-in / show schedule</span><input class="field" name="load" value="${esc(j.load || "")}"></label>
     <label class="jw-wide"><span class="muted">Crew / technical notes</span><textarea class="field" name="notes" rows="2">${esc(j.notes || "")}</textarea></label>
-  </section>
-  <section class="jw-browser panel"><div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Equipment</h3><span class="muted" id="kitDatesNote"></span></div>
-    <div class="toolbar"><input class="field" style="flex:1;min-width:180px" id="kitSearch" placeholder="Search everything we own, e.g. Nexo, XLR, SQ5" oninput="searchKit(this.value)"><select class="field" style="max-width:210px" id="kitCategory" aria-label="Filter equipment by category" onchange="searchKit($('kitSearch').value)"><option value="">All categories</option>${inventoryCats().map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
+  </section></details>
+  <section class="jw-quote panel"><div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Quote</h3><span class="muted" id="kitCount"></span></div>
+    <button type="button" class="kit-search-bar" onclick="openKitBrowser()"><span aria-hidden="true">🔍</span> Search or browse equipment to add to the quote…</button>
     <div class="toolbar jw-extras"><select class="field" id="packagePick" style="max-width:260px"><option value="">Add a saved package…</option>${db.packages.map((p) => `<option value="${p.id}">${esc(p.name)}${me.money ? " · " + money(packagePricing(p, db.inventory).price) : ""}</option>`).join("")}</select><button class="btn small secondary" type="button" onclick="addSelectedPackage()">+ Package</button><button class="btn small secondary" type="button" onclick="addCrewLine()">+ Crew</button><button class="btn small secondary" type="button" onclick="addCustomLine()">+ Custom line</button></div>
-    <div id="kitResults">${kitResults("")}</div>
-  </section>
-  <section class="jw-list"><div class="panel jw-sticky"><div class="line" style="border:0;padding-top:0"><h3 style="margin:0">This job</h3><span class="muted" id="kitCount"></span></div>
     <div id="kitRows">${kitRows()}</div>
+  </section>
+  <div class="kit-modal" id="kitModal" hidden onclick="if(event.target===this)closeKitBrowser()"><div class="kit-modal-box panel" role="dialog" aria-label="Add equipment">
+    <div class="kit-modal-head"><div><h3 style="margin:0">Add equipment</h3><span class="muted" id="kitDatesNote"></span></div><button type="button" class="kit-x" onclick="closeKitBrowser()" aria-label="Close">×</button></div>
+    <div class="toolbar"><input class="field" style="flex:1;min-width:180px" id="kitSearch" autocomplete="off" placeholder="Type what you need, e.g. Nexo, XLR, SQ5, or scroll the list" oninput="searchKit(this.value)" onkeydown="if(event.key==='Enter')event.preventDefault()"><select class="field" style="max-width:210px" id="kitCategory" aria-label="Filter equipment by category" onchange="searchKit($('kitSearch').value)"><option value="">All categories</option>${inventoryCats().map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
+    <div id="kitResults" class="kit-modal-list"></div>
+  </div></div>
+  <section class="jw-list"><div class="panel jw-sticky"><h3>Totals</h3>
     <div class="money-only job-money"><label><span class="muted">Discount (£)</span><input class="field" type="number" name="discount" min="0" step="0.01" value="${Number(j.discount) || 0}" oninput="refreshKit()"></label><label><span class="muted">Discount %</span><input class="field" type="number" name="discountPct" min="0" max="100" step="0.5" value="${jobDefault(j, "discountPct")}" oninput="refreshKit()"></label><label><span class="muted">Deposit %</span><input class="field" type="number" name="depositPct" min="0" max="100" step="5" value="${jobDefault(j, "depositPct")}"></label></div>
     <div id="quoteTotals">${quoteTotals(draftKit)}</div>
     ${vehiclePicker(j)}<div id="loadResult">${loadResult(j.vehicleIds || [])}</div>${vehicleList().length ? `<button type="button" class="btn small secondary" style="margin-top:10px" onclick="openLoadPlanner()">Plan the van load</button>` : ""}
@@ -101,7 +105,7 @@ function kitResults(q) {
   const job = draftJob();
   const dated = bounds(job)[0] < bounds(job)[1];
   const found = db.inventory
-    .filter((i) => i.name.toLowerCase().includes(String(q).toLowerCase()) && (!cat || i.category === cat))
+    .filter((i) => { const hay = (i.name + " " + (i.category || "")).toLowerCase(); return String(q).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w)) && (!cat || i.category === cat); })
     .sort((a, b) => (a.category || "").localeCompare(b.category || "") || a.name.localeCompare(b.name));
   if (!found.length) return `<p class="empty">${db.inventory.length ? "No equipment matches." : "No equipment yet: add it under Inventory."}</p>`;
   let lastCat = null;
@@ -113,9 +117,44 @@ function kitResults(q) {
       const head = i.category !== lastCat ? `<div class="kb-cat">${esc((lastCat = i.category) || "Other")}</div>` : "";
       return `${head}<div class="kb-row ${onJob ? "on-job" : ""}"><div class="kb-name"><b>${esc(i.name)}</b><span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}${i.accessories?.length ? " · with accessories" : ""}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
         <span class="kb-free ${left < 0 ? "short" : left === 0 ? "none" : ""}" title="${dated ? "Free on this job's dates" : "Not booked out right now (set dates to check them)"}">${left < 0 ? `${-left} short` : `${left} ${dated ? "free" : "available"}`}</span>
-        <div class="kb-add"><input class="field" type="number" min="1" value="1" id="kbq_${i.id}" aria-label="How many ${esc(i.name)}"><button type="button" class="btn small" onclick="addKitById(${i.id},Number($('kbq_${i.id}').value)||1)">Add</button></div></div>`;
+        <div class="kb-add"><input class="field" type="number" min="1" value="1" id="kbq_${i.id}" onkeydown="if(event.key==='Enter'){event.preventDefault();addFromBrowser(${i.id})}" aria-label="How many ${esc(i.name)}"><button type="button" class="btn small" onclick="addFromBrowser(${i.id})">Add to quote</button></div></div>`;
     })
     .join("")}</div>`;
+}
+// ---------- Equipment browser: a pop-up over the quote; it closes once something is added ----------
+function jobDetailsSummary(j) {
+  const c = db.clients.find((x) => String(x.id) === String(j.clientId));
+  return [j.title, c?.name || j.client, j.start ? fmtRange(j) : "", j.venue].filter(Boolean).join(" · ") || "Name, client, dates and venue";
+}
+function openKitBrowser() {
+  const m = $("kitModal");
+  if (!m) return;
+  m.hidden = false;
+  document.body.classList.add("kit-modal-open");
+  refreshKitResults();
+  const q = $("kitSearch");
+  q.focus();
+  q.select();
+}
+function closeKitBrowser() {
+  const m = $("kitModal");
+  if (!m || m.hidden) return;
+  m.hidden = true;
+  document.body.classList.remove("kit-modal-open");
+}
+document.addEventListener("keydown", (e) => e.key === "Escape" && closeKitBrowser());
+function addFromBrowser(id) {
+  const i = db.inventory.find((x) => x.id === id);
+  if (!i) return;
+  const qty = Number($("kbq_" + id)?.value) || 1;
+  addKitById(id, qty);
+  closeKitBrowser();
+  const n = draftKit.findIndex((k) => k.item === i.name && !k.accessoryOf && !k.pkg);
+  const line = document.querySelector(`#kitRows .kit-line[data-n="${n}"]`);
+  if (line) {
+    line.scrollIntoView({ block: "center", behavior: "smooth" });
+    line.classList.add("just-added");
+  }
 }
 function searchKit(q) {
   $("kitResults").innerHTML = kitResults(q);
@@ -339,6 +378,7 @@ function editJob(id) {
   refreshKitResults();
 }
 function cancelEdit() {
+  closeKitBrowser();
   editingJob = null;
   jobFromTemplate = null;
   draftKit = [];
