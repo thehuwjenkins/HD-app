@@ -58,7 +58,7 @@ function moveTo(id, to) {
     if (!next.kit.length) return alert("Add equipment to the job before booking it.");
     const issue = shortages(next, db)[0];
     if (issue) {
-      alert(`Can't book ${j.title}: ${issue.name} is short by ${issue.short}${issue.conflicts.length ? " (also out on " + issue.conflicts.join(", ") + ")" : ""}. Plan a cross-hire or change the kit first.`);
+      alert(`Can't book ${j.title}: ${issue.name} is short by ${issue.short}${issue.conflicts.length ? " (also out on " + issue.conflicts.join(", ") + ")" : ""}. \n\nTo fix it, either:\n• change the quantity on the job (Open / edit job), or\n• if you own more than HQ thinks, update the quantity under Inventory, or\n• if you're hiring the missing ${issue.short} in from someone else, lower the job's quantity to what you own and add the rest with + Custom line (custom lines don't use your stock).\n\nThen try again.`);
       return false;
     }
   }

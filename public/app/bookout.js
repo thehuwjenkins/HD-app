@@ -34,7 +34,12 @@ function openBooking(id, dir) {
   const j = db.jobs.find((x) => x.id === id);
   if (!j) return;
   const st = stageOf(j);
-  if (dir === "out" && !["booked", "out"].includes(st)) return alert("Book the job first (Mark as accepted), so the kit is reserved for its dates.");
+  // Not booked yet: book it now (reserves the kit and creates the invoice), then carry on to book out.
+  // If stock is short, moveTo says exactly what's missing and nothing is booked.
+  if (dir === "out" && !["booked", "out"].includes(st)) {
+    if (!j.acceptedAt && !confirm(`${j.title} hasn't been accepted or booked yet.\n\nBook it now? That reserves the kit for its dates and creates the invoice. Then you can book the kit out.`)) return;
+    if (!moveTo(id, "booked")) return;
+  }
   bookDraft = { id, dir };
   $("bookDialog")?.remove();
   const root = document.createElement("div");
