@@ -1017,7 +1017,7 @@ const sdFiles = (d) => (d.kind === "mixer" ? sdMixerFiles(d) : sdLightingFiles(d
 function sdDriveTarget(d) {
   const job = d.jobId && db.jobs.find((j) => String(j.id) === String(d.jobId));
   if (job) {
-    const plan = canSee("Event Planner") && db.plans.find((p) => p.jobId === job.id);
+    const plan = canSee("Events") && db.plans.find((p) => p.jobId === job.id);
     if (plan) return { ref: "plan:" + plan.id, title: plan.title, year: (plan.eventDate || todayKey()).slice(0, 4) };
     return { ref: "job:" + job.id, title: job.title, year: String(job.start || todayKey()).slice(0, 4) };
   }

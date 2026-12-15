@@ -1,4 +1,4 @@
-// The website's Events page reads events published from HQ (Event Planner > Website listing).
+// The website's Events page reads events published from HQ (Events > Website listing).
 // Public, like quote links: /q/events.json lists only events marked "Show on the website", with only
 // the fields meant for the public, and /q/poster/... serves only posters those events use.
 import {loadState} from './store.js';

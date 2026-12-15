@@ -62,9 +62,11 @@ function planCover(p) {
 }
 
 // ---------- Plans list ----------
+let plannerSignups = null; // a sign-up list opened from its own card (an event with sign-ups but no plan yet)
 function planner() {
   if (currentPlan()) return planWorkspace(currentPlan());
   plannerId = null;
+  if (plannerSignups) return `<div class="toolbar"><button class="btn small ghost" onclick="plannerSignups=null;render()">← All events</button>${hasSection("planner") ? `<button class="btn small secondary" onclick="planDialog()">Plan this event</button>` : ""}</div>` + signupsPage();
   const plans = [...db.plans].sort((a, b) => (a.eventDate || "9999").localeCompare(b.eventDate || "9999"));
   const cards = plans
     .map((p) => {
@@ -77,13 +79,19 @@ function planner() {
         <span class="muted">${nd ? "Next: " + esc(nd.title) + " · " + fmtDay(nd.due) : pr.total ? "All items done" : ""}</span></div></div></button>`;
     })
     .join("");
+  // Sign-up lists whose event hasn't been planned in HQ yet still get a card, so the sign-ups are reachable.
+  const orphanLists = Object.keys(SIGNUP_LISTS).filter((k) => !plans.some((p) => planSignupList(p) === k));
+  const orphanCards = orphanLists
+    .map((k) => `<button class="plan-card" onclick="plannerSignups='${k}';render()"><div class="plan-cover"><span>HD</span></div><div class="plan-body"><div><b>${esc(SIGNUP_LISTS[k])}</b><span class="muted">Sign-ups only · not planned in HQ yet</span><span class="muted">Open to see who's registered interest</span></div></div></button>`)
+    .join("");
   return `<div class="plan-hero"><div><h2>Plan an event</h2><p>Start from a template, sketch the site on a satellite map, build a moodboard, design the poster, and get every safety document drafted and signed off.</p></div><button class="btn big" onclick="planDialog()">Plan an event</button></div>
-  ${plans.length ? `<div class="plan-grid">${cards}</div>` : '<p class="empty">No event plans yet. Press <b>Plan an Event</b> to start one.</p>'}`;
+  ${plans.length || orphanLists.length ? `<div class="plan-grid">${cards}${orphanCards}</div>` : '<p class="empty">No events yet. Press <b>Plan an Event</b> to start one.</p>'}`;
 }
 function openPlan(id) {
+  plannerSignups = null;
   plannerId = id;
   plannerTab = "checklist";
-  go("Event Planner");
+  go("Events");
   window.scrollTo(0, 0);
 }
 
@@ -158,12 +166,13 @@ function planWorkspace(p) {
     job = planJob(p);
   const docs = planDocs(p),
     approved = docs.filter((x) => x.item.doc.status === "approved").length;
-  const body = { checklist: planChecklist, site: siteMap, creative: creativeBoard, posters: posterStudio, website: planWebsite, docs: planDocuments, suppliers: planSuppliers, compliance: planCompliance }[plannerTab] || planChecklist;
-  return `<div class="toolbar"><button class="btn small ghost" onclick="plannerId=null;render()">← All plans</button></div>
+  const tabsHere = planSignupList(p) ? [...PLAN_TABS, ["signups", "Sign-ups"]] : PLAN_TABS;
+  const body = { checklist: planChecklist, site: siteMap, creative: creativeBoard, posters: posterStudio, website: planWebsite, docs: planDocuments, suppliers: planSuppliers, compliance: planCompliance, signups: () => signupsPage() }[plannerTab] || planChecklist;
+  return `<div class="toolbar"><button class="btn small ghost" onclick="plannerId=null;render()">← All events</button></div>
   <div class="plan-head">${ring(pr.pct, 72)}<div class="grow"><h2>${esc(p.title)}</h2><div class="muted">${p.eventDate ? esc(fmtDay(p.eventDate, { weekday: "long", day: "numeric", month: "long", year: "numeric" })) : "Date not set"}${p.venue ? " · " + esc(p.venue) : ""}${p.capacity ? " · " + p.capacity.toLocaleString("en-GB") + " capacity" : ""}</div>
   <div class="toolbar" style="margin:8px 0 0">${job ? stageTag(job) + (canSee("Jobs") ? ` <button class="btn small secondary" onclick="openJob(${job.id})">Open job</button>` : "") : ""}<button class="btn small ghost" onclick="editPlanDetails()">Edit details</button><button class="btn small ghost" onclick="profileDialog()">Event profile</button>${driveButtons("plan:" + p.id, `savePlanToDrive(${p.id})`, true)}</div></div>
   <div class="countdown"><b>${countdown(p.eventDate)}</b><span>${pr.done} of ${pr.total} done · ${approved}/${docs.length} documents approved</span></div></div>
-  <div class="tabs" role="tablist">${PLAN_TABS.map(([k, l]) => `<button role="tab" aria-selected="${k === plannerTab}" class="${k === plannerTab ? "active" : ""}" onclick="plannerTab='${k}';render()">${l}</button>`).join("")}</div>
+  <div class="tabs" role="tablist">${tabsHere.map(([k, l]) => `<button role="tab" aria-selected="${k === plannerTab}" class="${k === plannerTab ? "active" : ""}" onclick="plannerTab='${k}';render()">${l}</button>`).join("")}</div>
   <div id="planBody">${body(p)}</div>`;
 }
 function editPlanDetails() {

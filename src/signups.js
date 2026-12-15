@@ -1,6 +1,6 @@
 // Public "register interest" sign-ups, e.g. from the Aberavon Beach Fest page.
 // POST /q/signup (public, CORS for the festival sites) stores or updates one person per list + email.
-// HQ reads them at /api/signups (owner, and team members with the Event Planner).
+// HQ reads them at /api/signups (owner, and team members with the Events).
 export const LISTS = {beachfest: 'Aberavon Beach Fest'};
 const ORIGINS = ['https://aberavon-beach-fest.huw-ae7.workers.dev', 'https://aberavonbeachfestival.co.uk', 'https://www.aberavonbeachfestival.co.uk', 'https://beachfest.hd-events.co.uk'];
 const INTERESTS = ['music', 'kids', 'market', 'holistic', 'trader', 'perform', 'volunteer', 'sponsor'];

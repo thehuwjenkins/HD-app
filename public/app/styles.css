@@ -1033,3 +1033,4 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .ch-row .ch-item { align-self: center; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
 .ch-row .ch-wide:last-of-type { grid-column: 1 / -2; }
 @media (max-width: 760px) { .ch-row { grid-template-columns: 1fr 1fr; } .ch-row .ch-item, .ch-row .ch-wide { grid-column: 1 / -1; } }
+.workday-section { margin-top: 26px; } .workday-section .section-title { font-size: 22px; margin: 0 0 4px; }

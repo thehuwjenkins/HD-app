@@ -129,7 +129,7 @@ async function api(req,env,url,email,owner){
     }
     return reply('Not found',404);
   });
-  // Public sign-ups (register interest): the owner and team members with the Event Planner.
+  // Public sign-ups (register interest): the owner and team members with the Events.
   if(path==='/api/signups'||path==='/api/signups/delete'){
     if(!owner&&!who.sections?.includes('planner'))return reply('Forbidden',403);
     if(method==='GET'){const list=url.searchParams.get('list')||'';return Object.hasOwn(LISTS,list)?json({list,name:LISTS[list],signups:await listSignups(env,list)}):reply('Unknown list',404);}

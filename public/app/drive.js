@@ -207,7 +207,7 @@ async function saveJobToDrive(jobId) {
   const j = db.jobs.find((x) => x.id === jobId);
   if (!j) return;
   const plan = db.plans.find((x) => x.jobId === j.id);
-  if (plan && canSee("Event Planner")) return savePlanToDrive(plan.id);
+  if (plan && canSee("Events")) return savePlanToDrive(plan.id);
   await sendToDrive("job:" + j.id, j.title, String(j.start || todayKey()).slice(0, 4), [...(await jobPaperwork(j)), ...(await sdFilesForJob(j.id))]);
 }
 // Buttons for a plan or job: Save to Drive, and Open folder once it has one.

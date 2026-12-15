@@ -38,7 +38,7 @@ let draftKit = [];
 let tab = "Overview";
 // Navigation, grouped. [name]
 const navGroups = [
-  ["Work", [["Overview"], ["Event Planner"], ["Sign-ups"], ["Pipeline"], ["Out & back"], ["Calendar"], ["Jobs"], ["Show Designer"], ["My Workday"]]],
+  ["Work", [["Overview"], ["Events"], ["Pipeline"], ["Out & back"], ["Calendar"], ["Jobs"], ["Show Designer"], ["My Workday"]]],
   ["Resources", [["Inventory"], ["Packages"], ["Cross-hire"], ["Staff"], ["Crew Portal"]]],
   ["Business", [["CRM"], ["Projects"], ["Branding"], ["People & access"]]],
 ];
@@ -46,7 +46,7 @@ const tabs = navGroups.flatMap(([, items]) => items);
 // Pages each area unlocks for team members (matches src/roles.js).
 const SECTION_PAGES = {
   overview: ["Overview"],
-  planner: ["Event Planner", "Sign-ups"],
+  planner: ["Events", "Sign-ups"],
   jobs: ["Pipeline", "Out & back", "Calendar", "Jobs", "Show Designer", "Cross-hire"],
   tasks: ["My Workday", "Projects"],
   kit: ["Inventory", "Packages", "Cross-hire"],
@@ -66,18 +66,27 @@ const form = (fields, action, label) =>
   `<form class="form" onsubmit="${action}(event)">${fields.map((f) => `<label><div class="muted" style="margin-bottom:5px">${f.label}</div>${f.select ? `<select class="field" name="${f.name}">${f.select.map((v) => `<option>${esc(v)}</option>`).join("")}</select>` : `<input class="field" name="${f.name}" type="${f.type || "text"}" ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.required === false ? "" : "required"} placeholder="${esc(f.placeholder || "")}" />`}</label>`).join("")}<div class="wide"><button class="btn" type="submit">${label}</button></div></form>`;
 const data = (e) => Object.fromEntries(new FormData(e.target));
 function go(name) {
+  // My Workday sits on the Overview for anyone who can see the Overview.
+  if (name === "My Workday" && canSee("Overview") && (me.owner || hasSection("jobs"))) return goWorkday();
   tab = name;
   render();
 }
+function goWorkday() {
+  tab = "Overview";
+  render();
+  setTimeout(() => $("workday")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
+}
 const pages = {
   Overview: ["A clear picture of the business and the one thing to do next.", () => overview()],
-  "Event Planner": ["Plan an event from idea to derig: checklist, site map, creative, posters and safety documents.", () => planner()],
-  "Sign-ups": ["People who registered interest on the Aberavon Beach Fest page.", () => signupsPage()],
+  "Events": ["Every event we're planning. Open one for its checklist, site map, creative, posters, safety documents and sign-ups.", () => planner()],
+  // Sign-ups now live inside each event (Events › the event › Sign-ups); old links land there.
+  "Sign-ups": ["People who registered interest.", () => ((plannerSignups = "beachfest"), planner())],
   Pipeline: ["Every job from first enquiry to invoice. Move a job along as it progresses.", () => pipeline()],
   "Out & back": ["What's going out and coming back, day by day, with late returns and a crew run sheet.", () => dayBoard()],
   Calendar: ["Jobs, crew and kit by day.", () => calendar()],
   Jobs: ["Create jobs, build the kit list and quote.", () => jobs()],
   "Show Designer": ["Lighting looks and chases for QLC+, mixing desk channel lists, and stage plots drawn to scale.", () => showDesigner()],
+  // My Workday is a section of the Overview now; this page is kept for team members who only have tasks.
   "My Workday": ["Keep the next action visible. Tick things off as you go.", () => workday()],
   Inventory: ["Track stock and spot overlapping booking shortages.", () => inventory()],
   Packages: ["Reusable equipment bundles.", () => packages()],
@@ -94,7 +103,7 @@ function render() {
   const shortCount = allShortages().length;
   if (!canSee(tab)) tab = tabs.map(([n]) => n).find(canSee) || tab;
   $("nav").innerHTML = navGroups
-    .map(([group, items]) => [group, items.filter(([n]) => canSee(n))])
+    .map(([group, items]) => [group, items.filter(([n]) => canSee(n) && !(n === "My Workday" && (me.owner || hasSection("jobs"))))])
     .filter(([, items]) => items.length)
     .map(
       ([group, items]) =>

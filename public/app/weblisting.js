@@ -1,4 +1,4 @@
-// Event Planner > Website: what the public sees for this event on www.hd-events.co.uk/events.
+// Events > Website: what the public sees for this event on www.hd-events.co.uk/events.
 // Tick "Show on the website" and it appears there within about a minute (no website rebuild).
 const WEB_EVENTS_URL = "https://www.hd-events.co.uk/events";
 function webListing(p) {

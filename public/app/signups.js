@@ -1,4 +1,11 @@
 // Sign-ups: people who registered interest on a public page (Aberavon Beach Fest).
+// Shown inside the event (Events › the event › Sign-ups), not as a page of their own.
+const SIGNUP_LISTS = { beachfest: "Aberavon Beach Fest" };
+// Which sign-up list an event plan uses: set on the plan, or worked out from its name.
+function planSignupList(p) {
+  if (p.signupList !== undefined) return p.signupList;
+  return /beach\s*fest|aberavon beach/i.test(p.title || "") ? "beachfest" : "";
+}
 // Not part of the workspace data: loaded from the server when this page opens.
 const SIGNUP_INTERESTS = { music: "Live music", kids: "Kids Fest", market: "Steel Town Market", holistic: "Holistic mornings", trader: "Trader / stall", perform: "Performing", volunteer: "Volunteering", sponsor: "Sponsorship" };
 let signupData = null,
@@ -11,7 +18,7 @@ async function loadSignups() {
   } catch (e) {
     signupData = { error: e.message };
   }
-  if (tab === "Sign-ups") render();
+  if (tab === "Events") render();
 }
 function signupRows() {
   const q = signupQuery.toLowerCase();
