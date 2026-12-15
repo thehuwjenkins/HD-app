@@ -138,6 +138,8 @@ function setQuoteStyle(id, style) {
 function sendToClient(id, kind, why = "") {
   const j = db.jobs.find((x) => x.id === id);
   if (!j) return;
+  // Once the client has accepted, their link shows the invoice, so any "send quote" becomes "send invoice".
+  if (kind === "quote" && j.acceptedAt && j.invoiceNo) kind = "invoice";
   if (!driveInfo && !driveLoading) loadDrive().then(() => $("sendDialog") && sendToClient(id, kind, why)); // to offer "Send now" through Gmail
   if (kind === "invoice" && !j.invoiceNo) {
     if (!j.acceptedAt && ["enquiry", "quote"].includes(stageOf(j)) && !confirm(`${j.title} hasn't been accepted yet. Normally the invoice is created when the quote is accepted.\n\nCreate invoice ${nextInvoiceNo(db.jobs)} now anyway?`)) return;
