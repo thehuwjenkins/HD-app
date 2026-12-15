@@ -39,7 +39,7 @@ function packages() {
   return (
     panel(
       editing ? "Edit package" : "Build a package",
-      `<p class="hint">A package goes on a job as <b>one entry with one price</b>, e.g. "2 × PS10 in flight case". Tick <b>Free</b> next to anything included at no charge (like the flight case). Leave the package price blank to charge the items' own hire prices. Every item keeps its own value, and stock is still counted per item.</p>
+      `<p class="hint"><b>Packages are made only from your inventory</b>: pick kit you own below. A package goes on a job as <b>one entry with one price</b>, e.g. "2 × PS10 in flight case". Tick <b>Free</b> next to anything included at no charge (like the flight case). Leave the package price blank to charge the items' own hire prices. Every item keeps its own value, and stock is still counted per item.</p>
       <form class="form" onsubmit="savePackage(event)"><label><div class="muted">Package name</div><input class="field" name="name" placeholder="e.g. Small PA — PS10" required value="${esc(editing?.name || "")}"></label><label><div class="muted">Search equipment</div><input class="field" id="packageSearch" placeholder="Search kit" oninput="filterPackageItems(this.value)"></label>
       ${me.money ? `<label><div class="muted">Package hire price (optional)</div><input class="field" name="price" type="number" min="0" step="0.01" placeholder="Blank = items' prices added up" value="${esc(editing && hasNum(editing.price) ? editing.price : "")}" oninput="packagePriceDraft=this.value;$('packagePreview').innerHTML=packagePreview()"></label>` : ""}
       <label class="wide check-card"><input type="checkbox" name="keepTogether" ${editing?.keepTogether ? "checked" : ""}> Keep this kit together (always set aside from hire stock, e.g. a built PA rack whose cables never leave it)</label><div class="wide" id="packageItems">${packageItemChoices("")}</div><div class="wide" id="packagePreview">${packagePreview()}</div>
@@ -55,7 +55,7 @@ function packageItemChoices(q) {
         (i) =>
           `<label class="package-choice"><span>${esc(i.name)} <span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}</span></span><span class="pkg-choice-ctl"><label class="pkg-free" title="Included at no charge"><input type="checkbox" ${packageFree.has(String(i.id)) ? "checked" : ""} data-item-id="${i.id}" onchange="this.checked?packageFree.add(this.dataset.itemId):packageFree.delete(this.dataset.itemId);$('packagePreview').innerHTML=packagePreview()"> Free</label><input class="field" type="number" min="0" max="999" value="${packageDraft[i.id] || 0}" data-item-id="${i.id}" aria-label="Quantity of ${esc(i.name)}" oninput="packageDraft[this.dataset.itemId]=Number(this.value)||0;$('packagePreview').innerHTML=packagePreview()"></span></label>`,
       )
-      .join("") || '<p class="hint">No matching items.</p>'
+      .join("") || `<p class="hint">Nothing in your inventory matches that. Packages only use kit you own, so add it under <a href="#" onclick="go('Inventory');return false">Inventory</a> first.</p>`
   );
 }
 function packagePreview() {
@@ -135,5 +135,7 @@ function addSelectedPackage() {
   if (!p) return alert("Choose a saved package first.");
   const instance = uid();
   for (const { qty, item, unit, free } of packagePricing(p, db.inventory).lines) draftKit.push({ item: item.name, qty, price: unit, category: item.category || guessCategory(item.name), package: p.name, pkg: instance, pkgId: p.id, ...(free ? { included: true } : {}), ...(p.keepTogether ? { kept: true } : {}) });
+  $("packagePick").value = "";
   refreshKit();
+  toast(p.name + " added to the quote");
 }

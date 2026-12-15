@@ -158,6 +158,8 @@ function deleteEquipment(id) {
   const inPackages = db.packages.filter((p) => p.items.some((k) => String(k.id) === String(id)));
   if (!confirm("Delete " + i.name + " from the inventory?" + (inPackages.length ? `\n\nIt will also be taken out of ${inPackages.length} package${inPackages.length > 1 ? "s" : ""}: ${inPackages.map((p) => p.name).join(", ")}.` : ""))) return;
   inPackages.forEach((p) => (p.items = p.items.filter((k) => String(k.id) !== String(id))));
+  const emptied = inPackages.filter((p) => !p.items.length).map((p) => p.id);
+  if (emptied.length) db.packages = db.packages.filter((p) => !emptied.includes(p.id));
   db.inventory = db.inventory.filter((x) => x.id !== id);
   $("itemDialog")?.remove();
   save();

@@ -204,7 +204,13 @@ export function validate(state) {
   }
   for(const p of state.packages||[]){
     if(p.price!==undefined&&p.price!==null&&p.price!==''&&!(Number(p.price)>=0&&Number(p.price)<=1000000))throw Error(String(p.name)+' — package price must be a number from 0 to 1000000');
-    for(const k of p.items||[])if(k.free!==undefined&&typeof k.free!=='boolean')throw Error(String(p.name)+' — invalid included item');
+    // Packages are built only from kit you own: every item must be in the inventory.
+    if(!Array.isArray(p.items)||!p.items.length)throw Error(String(p.name)+' — a package needs at least one item from the inventory');
+    for(const k of p.items){
+      if(!(state.inventory||[]).some(i=>String(i.id)===String(k.id)))throw Error(String(p.name)+' — packages can only use items from your inventory');
+      if(!Number.isSafeInteger(Number(k.qty))||Number(k.qty)<1||Number(k.qty)>999)throw Error(String(p.name)+' — item quantity must be 1 to 999');
+      if(k.free!==undefined&&typeof k.free!=='boolean')throw Error(String(p.name)+' — invalid included item');
+    }
   }
   for(const item of state.inventory){
     const kept=setAside(state,item.name);

@@ -62,3 +62,12 @@ test('a confirmed cross-hire covers a shortage; an unconfirmed one does not', as
   state.crossHires.push({id: 6, jobId: 1, item: 'XLR', qty: 4, supplier: 'Shop', status: 'Collected'});
   assert.equal(shortages(job, state).length, 0);
 });
+
+test('packages can only be built from inventory items', async () => {
+  const {validate} = await import('../public/app/stock.js');
+  const base = {jobs: [], inventory: [{id: 1, name: 'PS10', qty: 4, service: 0, price: 40}], staff: [], clients: [], tasks: [], projects: [], crewInvites: [], crossHires: [], quotes: [], jobTemplates: [], shows: []};
+  assert.doesNotThrow(() => validate({...base, packages: [{id: 9, name: 'Small PA', items: [{id: 1, qty: 2}]}]}));
+  assert.throws(() => validate({...base, packages: [{id: 9, name: 'Small PA', items: [{id: 1, qty: 2}, {id: 777, qty: 1}]}]}), /only use items from your inventory/);
+  assert.throws(() => validate({...base, packages: [{id: 9, name: 'Empty', items: []}]}), /at least one item/);
+  assert.throws(() => validate({...base, packages: [{id: 9, name: 'Small PA', items: [{id: 1, qty: 0}]}]}), /quantity/);
+});
