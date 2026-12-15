@@ -97,7 +97,7 @@ function nextActions(j) {
   const owner = me.owner,
     canMoney = me.money;
   if (st === "quote" && j.acceptedAt)
-    return b("Client accepted: book it", `acceptJob(${j.id})`) + `<span class="hint" style="margin:0">${esc(j.needsBooking || "")}</span>`;
+    return b("Client accepted: book it", `acceptJob(${j.id})`) + (owner && !j.invoiceSentAt ? b(j.invoiceNo ? "Send invoice " + esc(j.invoiceNo) : "Send invoice", `sendToClient(${j.id},'invoice')`, "secondary") : "") + `<span class="hint" style="margin:0">${esc(j.needsBooking || "")}</span>`;
   return (
     {
       enquiry: (canMoney ? b("Send quote", `sendToClient(${j.id},'quote')`) : "") + b("Mark quote as sent", `moveTo(${j.id},'quote')`, canMoney ? "secondary" : ""),
@@ -140,7 +140,7 @@ function sendToClient(id, kind, why = "") {
   if (!j) return;
   if (!driveInfo && !driveLoading) loadDrive().then(() => $("sendDialog") && sendToClient(id, kind, why)); // to offer "Send now" through Gmail
   if (kind === "invoice" && !j.invoiceNo) {
-    if (["enquiry", "quote"].includes(stageOf(j)) && !confirm(`${j.title} hasn't been accepted yet. Normally the invoice is created when the quote is accepted.\n\nCreate invoice ${nextInvoiceNo(db.jobs)} now anyway?`)) return;
+    if (!j.acceptedAt && ["enquiry", "quote"].includes(stageOf(j)) && !confirm(`${j.title} hasn't been accepted yet. Normally the invoice is created when the quote is accepted.\n\nCreate invoice ${nextInvoiceNo(db.jobs)} now anyway?`)) return;
     j.invoiceNo = nextInvoiceNo(db.jobs);
     j.invoiceDate = todayKey();
     save();

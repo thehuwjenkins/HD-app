@@ -166,14 +166,21 @@ export function splitQuoted(text) {
 }
 const addressOf = (s) => (String(s || '').match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] || String(s || '').trim()).toLowerCase();
 
-export async function jobThread(env, jobId) {
+// Also brings in the client's own emails: Gmail threads to or from the client's address in the last year
+// (up to 8), so the whole conversation shows, not only what HQ sent.
+export async function jobThread(env, jobId, clientEmail = '') {
   const id = String(jobId);
   const {results: rows} = await env.DB.prepare("SELECT kind,direction,at,from_addr AS fromAddr,to_addr AS toAddr,subject,snippet,thread_id AS threadId,gmail_id AS gmailId FROM mail_log WHERE job_id=? AND kind<>'alert' ORDER BY at ASC LIMIT 200").bind(id).all();
-  const threads = [...new Set(rows.map((r) => r.threadId).filter(Boolean))].slice(-5);
-  let account = '', live = false, messages = [];
+  let threads = [...new Set(rows.map((r) => r.threadId).filter(Boolean))].slice(-5);
+  let account = '', live = false, messages = [], error = '';
+  const addr = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(String(clientEmail).trim()) ? String(clientEmail).trim() : '';
   try {
     const {token, g} = await accessToken(env);
     account = g.account || '';
+    if (hasScope(g, 'read') && addr) {
+      const found = await gmail(token, '/threads?maxResults=8&q=' + encodeURIComponent(`{from:${addr} to:${addr} cc:${addr}} newer_than:1y`));
+      threads = [...new Set([...threads, ...(found.threads || []).map((t) => t.id)])];
+    }
     if (hasScope(g, 'read') && threads.length) {
       const ours = new Set([account, ...rows.filter((r) => r.direction === 'out').map((r) => addressOf(r.fromAddr))].filter(Boolean).map((a) => a.toLowerCase()));
       for (const t of threads) {
@@ -188,7 +195,7 @@ export async function jobThread(env, jobId) {
       }
       live = true;
     }
-  } catch { messages = []; live = false; }
+  } catch (e) { messages = []; live = false; error = String(e.message || e); }
   if (!live) messages = rows.map((r) => ({id: r.gmailId, threadId: r.threadId, direction: r.direction, at: r.at, from: r.fromAddr, to: r.toAddr, subject: r.subject, body: r.snippet, quoted: '', files: [], short: true}));
   const seen = new Set();
   messages = messages.filter((m) => !m.id || (!seen.has(m.id) && seen.add(m.id))).sort((a, b) => a.at.localeCompare(b.at));
@@ -196,6 +203,25 @@ export async function jobThread(env, jobId) {
   const lastIn = [...messages].reverse().find((m) => m.direction === 'in');
   const lastOut = [...messages].reverse().find((m) => m.direction === 'out');
   const subj = (messages.find((m) => m.subject)?.subject || '').replace(/^\s*((re|fw|fwd|ateb)\s*:\s*)+/i, '');
-  return {live, account, messages,
+  return {live, account, messages, ...(error && !messages.length ? {gmailError: error} : {}),
     reply: messages.length ? {to: lastIn ? addressOf(lastIn.from) : String(lastOut?.to || '').split(',').map(addressOf).filter(Boolean).join(', '), subject: subj ? 'Re: ' + subj : ''} : null};
+}
+
+// "Test Google connection": try each thing HQ does with Google and report Google's own answer, so a
+// switched-off API or a missing "Send mail as" address shows plainly instead of failing quietly later.
+export async function googleTest(env, from = '') {
+  const out = [];
+  const step = async (name, fn) => { try { out.push({name, ok: true, detail: (await fn()) || 'OK'}); } catch (e) { out.push({name, ok: false, detail: String(e.message || e)}); } };
+  let token, g;
+  await step('Google sign-in', async () => { ({token, g} = await accessToken(env)); return 'Signed in as ' + g.account; });
+  if (!token) return out;
+  await step('Gmail', async () => 'Mailbox ' + (await gmail(token, '/profile')).emailAddress);
+  await step('Send from ' + (from || g.account), async () => 'Emails will go from ' + await senderFor(token, g, from));
+  await step('Calendar', async () => {
+    const r = await fetch('https://www.googleapis.com/calendar/v3/calendars/primary/events?maxResults=1', {headers: {authorization: 'Bearer ' + token}});
+    const d = await r.json().catch(() => ({}));
+    if (!r.ok) throw Error('Calendar said: ' + (d.error?.message || r.status));
+    return 'Calendar reachable';
+  });
+  return out;
 }

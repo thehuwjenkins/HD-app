@@ -7,6 +7,7 @@ import {stripeReady, cardCharge, createCheckout, rememberSession, confirmSession
 import {escapeText as e} from './pages.js';
 import {sameSite} from './crew.js';
 import {recordView} from './tracking.js';
+import {sendMail} from './gmail.js';
 
 export const TOKEN = /^[0-9a-f]{40}$/;
 export const QUOTE_DAYS = 30;
@@ -131,12 +132,61 @@ Please use ${e(job.invoiceNo)} as the payment reference.${co.paymentTerms ? '\n'
 // What accepting does: books the job (if the stock allows), creates the invoice and records who accepted.
 export function acceptedJob(state, job, by, via) {
   const now = new Date().toISOString();
-  const base = {...job, acceptedAt: job.acceptedAt || now, acceptedBy: by, acceptedVia: via};
-  const booked = {...base, stage: 'booked', booking: 'Reserved', invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs), invoiceDate: job.invoiceDate || now.slice(0, 10)};
+  // Accepting is the client's agreement to pay, so the invoice is always created, even when the kit
+  // can't be booked automatically (Huw then sorts the stock: cross-hire, swap, or change the dates).
+  const base = {...job, acceptedAt: job.acceptedAt || now, acceptedBy: by, acceptedVia: via, invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs), invoiceDate: job.invoiceDate || now.slice(0, 10)};
+  const booked = {...base, stage: 'booked', booking: 'Reserved'};
   const [a, b] = bounds(booked);
   const problem = !(b > a) ? 'Event dates are needed before booking.' : !(booked.kit || []).length ? 'No equipment on the job yet.' : (shortages(booked, state)[0] ? 'Not enough ' + shortages(booked, state)[0].name + ' in stock.' : '');
   // If it can't be booked automatically, keep it at Quote sent, marked as accepted, for Huw to sort out.
   return problem ? {job: {...base, stage: 'quote', booking: 'Draft', needsBooking: problem}, booked: false} : {job: (({needsBooking, ...rest}) => rest)(booked), booked: true};
+}
+
+// The email the client gets straight after accepting: thanks, the invoice link and when it's due, and
+// their signed terms. Sent through Gmail from the company's sending address. A failure never undoes the
+// acceptance: it's noted on the job (autoEmail) so HQ can show it and Huw can send the invoice by hand.
+export function acceptanceEmail(state, job, origin) {
+  const co = state.company || {};
+  const c = state.clients.find((x) => String(x.id) === String(job.clientId)) || {};
+  const opts = {vatRegistered: !!co.vatNumber, company: co};
+  const q = quoteSummary(job, opts), ps = paymentStatus(job, opts);
+  const link = origin + '/q/' + job.quoteToken;
+  const first = (c.name || job.client || '').trim().split(/\s+/)[0];
+  const due = day(addDays(job.invoiceDate + 'T12:00:00Z', Number(co.paymentDays) || 30));
+  const when = job.start ? ' (' + day(job.start) + ')' : '';
+  const pay = ps.depositOwed > 0 && ps.depositOwed < q.gross
+    ? `A deposit of ${money(ps.depositOwed)} is due now to secure your booking${ps.balanceDate ? `, and the balance of ${money(q.gross - ps.depositOwed)} by ${day(ps.balanceDate)}` : ''}.`
+    : `Payment is due within ${Number(co.paymentDays) || 30} days, by ${due}.`;
+  const t = job.termsAgreed;
+  const terms = t ? `\n\nYou agreed to our ${t.title} when you accepted. Your signed copy is here for your records:\n${link}/terms` : '';
+  const text = `Hello${first ? ' ' + first : ''},
+
+Thank you for accepting our quotation ${quoteRef(job)} for ${job.title}${when}. We're looking forward to it.
+
+Your invoice ${job.invoiceNo} for ${money(q.gross)} is ready. You can view it, save it as a PDF and pay online here:
+${link}
+
+${pay} Please use ${job.invoiceNo} as the payment reference.${co.paymentTerms ? '\n' + co.paymentTerms : ''}${terms}
+
+If anything needs changing, just reply to this email.
+
+Kind regards,
+${co.name || 'HD Events'}`;
+  return {to: c.email || '', subject: `Booking confirmed: ${job.title} · Invoice ${job.invoiceNo}`, text};
+}
+async function confirmAcceptance(env, state, job, version, origin) {
+  if (state.company?.autoAcceptEmail === 'off' || version == null) return;
+  const m = acceptanceEmail(state, job, origin);
+  let note;
+  try {
+    if (!m.to) throw Error('the client has no email address in HQ');
+    await sendMail(env, {jobId: job.id, kind: 'invoice', to: m.to, subject: m.subject, text: m.text, thread: true, fromName: state.company?.name || 'HD Events', from: state.company?.sendFrom || '', by: 'HQ (automatic)'});
+    note = {ok: true, at: new Date().toISOString(), to: m.to};
+  } catch (err) {
+    note = {ok: false, at: new Date().toISOString(), error: String(err.message || err).slice(0, 300)};
+  }
+  const data = {...job, autoEmail: note, ...(note.ok ? {invoiceSentAt: note.at} : {})};
+  await applyChanges(env, 'HQ (automatic)', [{collection: 'jobs', id: job.id, op: 'put', version, data}], {reason: note.ok ? 'invoice emailed on acceptance' : 'acceptance email failed'}).catch(() => {});
 }
 
 export async function handleClientLink(req, env, url) {
@@ -202,13 +252,15 @@ export async function handleClientLink(req, env, url) {
     const termsAgreed = terms ? {kind: terms.kind, title: terms.title, text: terms.text, hash: await sha256(terms.text), name, at: new Date().toISOString(), ip: req.headers.get('cf-connecting-ip') || '', ua: String(req.headers.get('user-agent') || '').slice(0, 200)} : undefined;
     if (termsAgreed) next = {...next, termsAgreed};
     try {
-      await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: next}], {reason: 'client accepted quote'});
+      const r = await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: next}], {reason: 'client accepted quote'});
+      await confirmAcceptance(env, state, next, r.versions?.[0]?.version, url.origin);
       return Response.redirect(url.origin + '/q/' + token + '?accepted=1', 303);
     } catch (err) {
       if (err instanceof Conflict && attempt === 0) continue; // someone saved at the same moment: try once more
       if (err instanceof Invalid) {
-        const fallback = {...job, ...(termsAgreed ? {termsAgreed} : {}), acceptedAt: new Date().toISOString(), acceptedBy: name, acceptedVia: 'client link', needsBooking: 'Accepted, but could not be booked automatically: ' + err.message};
-        await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: fallback}], {reason: 'client accepted quote'});
+        const fallback = {...job, ...(termsAgreed ? {termsAgreed} : {}), acceptedAt: new Date().toISOString(), acceptedBy: name, acceptedVia: 'client link', invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs), invoiceDate: job.invoiceDate || new Date().toISOString().slice(0, 10), needsBooking: 'Accepted, but could not be booked automatically: ' + err.message};
+        const r = await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: fallback}], {reason: 'client accepted quote'});
+        await confirmAcceptance(env, state, fallback, r.versions?.[0]?.version, url.origin);
         return Response.redirect(url.origin + '/q/' + token + '?accepted=1', 303);
       }
       throw err;

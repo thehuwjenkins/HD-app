@@ -113,6 +113,8 @@ function jobEmailHtml(id, d) {
     .join("");
   const note = d.error
     ? `<p class="danger">Could not load emails: ${esc(d.error)}</p>`
+    : d.gmailError
+    ? `<p class="load-warn">Couldn't read Gmail: ${esc(d.gmailError)}${me.owner ? " · Use <b>Test Google connection</b> under Branding → Google Workspace." : ""}</p>`
     : !d.live && (d.messages || []).length
       ? `<p class="hint">Showing the first line of each email. To see them in full here, reconnect Google under Branding and allow Gmail.</p>`
       : "";

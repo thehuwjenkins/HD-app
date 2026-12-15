@@ -90,14 +90,32 @@ test('client acceptance books the job, creates the invoice and turns the link in
   assert.equal((await loadState(env)).state.jobs[0].acceptedBy, 'Jo Hall');
 });
 
-test('if stock or dates stop automatic booking, the acceptance is kept for Huw to book', async () => {
+test('if stock stops automatic booking, the invoice is still created and the booking is left for Huw', async () => {
   const env = await setup({kit: [{item: 'Nexo PS10', qty: 99, price: 45, category: 'Audio'}]});
   assert.equal((await accept(env, {name: 'Jo Hall', agree: 'on'})).status, 303);
   const job = (await loadState(env)).state.jobs[0];
   assert.equal(job.stage, 'quote');
   assert.equal(job.acceptedBy, 'Jo Hall');
   assert.match(job.needsBooking, /Not enough Nexo PS10/);
-  assert.match(await (await get(env, '/q/' + TOK)).text(), /Quote accepted by Jo Hall/);
+  assert.match(job.invoiceNo, /^HD-\d+$/);
+  assert.match(await (await get(env, '/q/' + TOK)).text(), /INVOICE/);
+  // Google isn't connected in the test, so the automatic email is noted as not sent (and says why).
+  assert.equal(job.autoEmail?.ok, false);
+});
+
+test('the acceptance email thanks the client, links the invoice and signed terms, and gives the due date', async () => {
+  const {acceptanceEmail} = await import('../src/clientlink.js');
+  const state = {company: {name: 'HD Events', paymentDays: 14}, clients: [{id: 1, name: 'Jo Hall', email: 'jo@example.com'}]};
+  const job = {id: 9, title: 'Gala', clientId: 1, quoteNo: 'HDE0090', quoteToken: TOK, invoiceNo: 'HD-1005', invoiceDate: '2027-01-04', start: '2027-02-01T10:00', kit: [{item: 'PA', qty: 1, price: 500}],
+    termsAgreed: {title: 'Terms of Hire', name: 'Jo Hall', at: '2027-01-04T10:00:00Z'}};
+  const m = acceptanceEmail(state, job, 'https://hq.example');
+  assert.equal(m.to, 'jo@example.com');
+  assert.match(m.subject, /Booking confirmed: Gala · Invoice HD-1005/);
+  assert.match(m.text, /Hello Jo,/);
+  assert.match(m.text, /accepting our quotation HDE0090/);
+  assert.match(m.text, /Your invoice HD-1005 for £500\.00/);
+  assert.match(m.text, /due within 14 days, by 18 January 2027/);
+  assert.match(m.text, /Terms of Hire[\s\S]*https:\/\/hq\.example\/q\/a+\/terms/);
 });
 
 test('quotes expire after 30 days', async () => {

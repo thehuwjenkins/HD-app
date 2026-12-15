@@ -13,7 +13,7 @@ import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
 import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
-import {sendMail,syncReplies,mailSummary,jobMail,jobThread} from './gmail.js';
+import {sendMail,syncReplies,mailSummary,jobMail,jobThread,googleTest} from './gmail.js';
 import {viewSummary,jobViews} from './tracking.js';
 import {syncCalendar} from './calendar.js';
 import {STATIC} from './static.gen.js';
@@ -112,6 +112,11 @@ async function api(req,env,url,email,owner){
       const ref=url.searchParams.get('ref')||'';
       return json({...await googleStatus(env),folderLink:DRIVE_REF.test(ref)?await eventFolderLink(env,ref):''});
     }
+    if(method==='POST'&&path==='/api/google/test'){
+      const denied=writeCheck(req,url,owner);if(denied)return denied;
+      const {state}=await loadState(env);
+      return json({results:await googleTest(env,state.company?.sendFrom||'')});
+    }
     if(method==='POST'&&path==='/api/google/disconnect'){
       const denied=writeCheck(req,url,owner);if(denied)return denied;
       await disconnect(env);return json({ok:true});
@@ -144,7 +149,11 @@ async function api(req,env,url,email,owner){
     if(!owner&&!who.sections?.includes('jobs'))return reply('Forbidden',403);
     const id=url.searchParams.get('id')||'';
     if(!/^\d{1,20}$/.test(id))return reply('Unknown job',400);
-    return guarded(async()=>json(await jobThread(env,id)));
+    return guarded(async()=>{
+      const {state}=await loadState(env);
+      const j=state.jobs.find(x=>String(x.id)===id),c=j&&state.clients.find(x=>String(x.id)===String(j.clientId));
+      return json(await jobThread(env,id,c?.email||''));
+    });
   }
   // Send an email from the owner's Google Workspace address (quotes, invoices, reminders).
   if(method==='POST'&&path==='/api/mail/send'){

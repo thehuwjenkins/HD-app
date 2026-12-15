@@ -51,10 +51,35 @@ function drivePanel() {
            ${d.calendar ? '<p class="hint">Booked jobs go on your Google Calendar within 10 minutes, and crew who accepted the job are invited (they get an email from Google, and an update if times change).</p><div class="toolbar"><button class="btn small secondary" onclick="syncCalendarNow(this)">Update calendar now</button></div>' : ""}
            <p><span class="tag success">Connected</span> ${d.account ? "as <b>" + esc(d.account) + "</b>" : ""}${d.connectedAt ? ' <span class="muted">since ' + esc(hqWhen(d.connectedAt)) + "</span>" : ""}</p>
            <p class="hint">Each event gets a folder in <b>My Drive › HD Events HQ › year › event</b>. Use <b>Save to Drive</b> on an event plan or a job. The app can only see files it created, not the rest of your Drive.</p>
-           <div class="toolbar">${d.rootLink ? `<a class="btn small secondary" href="${esc(d.rootLink)}" target="_blank" rel="noopener">Open HD Events HQ folder</a>` : ""}<button class="btn small danger" onclick="disconnectDrive()">Disconnect</button></div>`
+           <div class="toolbar">${d.rootLink ? `<a class="btn small secondary" href="${esc(d.rootLink)}" target="_blank" rel="noopener">Open HD Events HQ folder</a>` : ""}<button class="btn small" onclick="testGoogle(this)">Test Google connection</button><button class="btn small danger" onclick="disconnectDrive()">Disconnect</button></div><div id="googleTest"></div>`
         : `<p class="hint">Connect your Google Drive so each event gets its own folder with its safety documents (as Google Docs), checklist and suppliers (as Google Sheets), certificates, posters and job paperwork. The app can only see files it creates.</p>
            <a class="btn" href="/api/google/connect${(db.company || {}).sendFrom ? "?hint=" + encodeURIComponent(db.company.sendFrom) : ""}">Connect Google Drive</a>`;
   return panel("Google Workspace", body);
+}
+async function testGoogle(btn) {
+  const out = $("googleTest");
+  btn.disabled = true;
+  out.innerHTML = '<p class="muted">Testing Gmail, sending and Calendar…</p>';
+  try {
+    const r = await fetch("/api/google/test", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (!r.ok) throw Error(await r.text());
+    const { results } = await r.json();
+    const bad = results.filter((x) => !x.ok);
+    out.innerHTML = `<div class="google-test">${results.map((x) => `<p>${x.ok ? "✅" : "❌"} <b>${esc(x.name)}</b>: ${esc(x.detail)}</p>`).join("")}${bad.length ? `<p class="hint">${googleFixHint(bad.map((x) => x.detail).join(" "))}</p>` : '<p class="hint">Everything works: Send now in the send window emails straight from HQ.</p>'}</div>`;
+  } catch (e) {
+    out.innerHTML = `<p class="load-warn">Test failed: ${esc(e.message)}</p>`;
+  } finally {
+    btn.disabled = false;
+  }
+}
+// Plain-English next step for the usual Google errors.
+function googleFixHint(t) {
+  if (/has not been used in project|is disabled|accessNotConfigured|API has not been/i.test(t))
+    return "<b>Fix:</b> an API is switched off in your Google Cloud project. Go to console.cloud.google.com, pick the HD Events HQ project, open <b>APIs &amp; Services → Library</b>, search for <b>Gmail API</b> and click <b>Enable</b>, then do the same for <b>Google Calendar API</b>. Wait a minute and test again.";
+  if (/Send mail as|reconnect as/i.test(t)) return "<b>Fix:</b> the sending address isn't set up in that Gmail account. Either reconnect Google signed in as that address, or add it in Gmail → Settings → Accounts → <b>Send mail as</b>.";
+  if (/invalid_grant|expired|revoked|sign in again|needs reconnecting/i.test(t)) return "<b>Fix:</b> Google has dropped the sign-in (common while the app is in Testing mode, which lasts 7 days). In Google Cloud set the app's Audience to <b>Internal</b>, then click Reconnect Google.";
+  if (/insufficient|scope|permission/i.test(t)) return "<b>Fix:</b> click <b>Reconnect Google</b> and tick every box on Google's permissions screen.";
+  return "Send this result to Claude and it will say what to change.";
 }
 async function disconnectDrive() {
   if (!confirm("Disconnect Google Drive?\n\nFiles already in your Drive stay there. Saving to Drive stops until you connect again.")) return;
