@@ -1,0 +1,16 @@
+{
+  "name": "HD Events HQ",
+  "short_name": "HD HQ",
+  "description": "Jobs, quotes, kit and crew for HD Events.",
+  "id": "/",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0f1630",
+  "theme_color": "#0f1630",
+  "icons": [
+    {"src": "/app/icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any"},
+    {"src": "/app/icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any"},
+    {"src": "/app/icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable"}
+  ]
+}

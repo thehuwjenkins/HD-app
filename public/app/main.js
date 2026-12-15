@@ -1,4 +1,4 @@
-// Loaded last: draw the first screen and check the backup status.
-render();
+// Loaded last: reopen where you left off (or the Overview) and check the backup status.
+if (!restorePlace()) render();
 if (me.owner) hqBackupStatus();
 else $("hqBackupStatus").remove();

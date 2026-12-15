@@ -120,6 +120,26 @@ function render() {
   $("heading").textContent = tab;
   $("description").textContent = description;
   $("content").innerHTML = view();
+  rememberPlace();
+}
+// Remember the page (and the job open in the editor) so HQ reopens where you left off.
+function rememberPlace() {
+  try {
+    localStorage.setItem("hq-last-place", JSON.stringify({ tab, job: tab === "Jobs" && typeof jobEditorOpen !== "undefined" && jobEditorOpen ? editingJob : null }));
+  } catch {}
+}
+function restorePlace() {
+  try {
+    const last = JSON.parse(localStorage.getItem("hq-last-place") || "null");
+    if (!last || !pages[last.tab] || !canSee(last.tab) || last.tab === "Sign-ups") return false;
+    if (last.job && db.jobs.some((j) => j.id === last.job)) {
+      tab = "Jobs";
+      editJob(last.job);
+      return true;
+    }
+    tab = last.tab;
+  } catch {}
+  return false;
 }
 // Coloured label for a job's pipeline stage.
 function stageTag(job) {

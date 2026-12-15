@@ -1034,3 +1034,14 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .ch-row .ch-wide:last-of-type { grid-column: 1 / -2; }
 @media (max-width: 760px) { .ch-row { grid-template-columns: 1fr 1fr; } .ch-row .ch-item, .ch-row .ch-wide { grid-column: 1 / -1; } }
 .workday-section { margin-top: 26px; } .workday-section .section-title { font-size: 22px; margin: 0 0 4px; }
+
+/* Job cards: the title sits in its own tinted header strip, coloured by stage, so a long list is easy to scan. */
+.jobcard.job-boxed { padding: 0; overflow: hidden; border-left: 4px solid var(--st, var(--border)); }
+.jobcard.job-boxed > .job-head { margin: 0; padding: 12px 14px; background: color-mix(in srgb, var(--st, #888) 11%, var(--surface)); border-bottom: 1px solid color-mix(in srgb, var(--st, #888) 28%, transparent); align-items: center; }
+.jobcard.job-boxed > .job-head .job-title b { font-size: 17px; font-weight: 700; letter-spacing: -0.01em; }
+.jobcard.job-boxed .job-sub { font-size: 13px; color: var(--text-2, inherit); opacity: 0.85; margin-top: 2px; }
+.jobcard.job-boxed > :not(.job-head) { margin-left: 14px; margin-right: 14px; }
+.jobcard.job-boxed > :not(.job-head):first-of-type, .jobcard.job-boxed > .job-head + * { margin-top: 10px; }
+.jobcard.job-boxed > :last-child { margin-bottom: 14px; }
+.jobcard.job-boxed .stage { background: var(--surface); }
+@media print { .jobcard.job-boxed > .job-head { background: none; } }
