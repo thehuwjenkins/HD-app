@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync, createSign} from 'node:crypto';
 import {makeD1, makeR2, sampleState, seedLegacy, assets} from './fakes.js';
 import {loadState} from '../src/store.js';
-import {quoteSummary, nextInvoiceNo} from '../public/app/stock.js';
+import {quoteSummary, nextInvoiceNo, shortages} from '../public/app/stock.js';
 import worker from '../src/worker.js';
 
 const {publicKey, privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
@@ -90,14 +90,17 @@ test('client acceptance books the job, creates the invoice and turns the link in
   assert.equal((await loadState(env)).state.jobs[0].acceptedBy, 'Jo Hall');
 });
 
-test('if stock stops automatic booking, the invoice is still created and the booking is left for Huw', async () => {
+test('a stock shortage does not stop the booking: accepted, booked and invoiced, with the shortage left to sort', async () => {
   const env = await setup({kit: [{item: 'Nexo PS10', qty: 99, price: 45, category: 'Audio'}]});
   assert.equal((await accept(env, {name: 'Jo Hall', agree: 'on'})).status, 303);
-  const job = (await loadState(env)).state.jobs[0];
-  assert.equal(job.stage, 'quote');
+  const {state} = await loadState(env);
+  const job = state.jobs[0];
+  assert.equal(job.stage, 'booked');
+  assert.equal(job.booking, 'Reserved');
   assert.equal(job.acceptedBy, 'Jo Hall');
-  assert.match(job.needsBooking, /Not enough Nexo PS10/);
+  assert.equal(job.needsBooking, undefined);
   assert.match(job.invoiceNo, /^HD-\d+$/);
+  assert.ok(shortages(job, state).some((x) => x.name === 'Nexo PS10'));
   assert.match(await (await get(env, '/q/' + TOK)).text(), /INVOICE/);
   // Google isn't connected in the test, so the automatic email is noted as not sent (and says why).
   assert.equal(job.autoEmail?.ok, false);

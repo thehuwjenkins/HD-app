@@ -220,8 +220,7 @@ export function validate(state) {
     if(job.booking!=='Reserved') continue;
     const [start,end]=bounds(job);
     if(!(end>start)||!job.kit.length) throw Error('Choose valid reservation times and equipment');
-    const issue=shortages(job,state)[0];
-    if(issue)throw Error(job.title+' — '+issue.name+' short by '+issue.short+(issue.conflicts.length?' (overlaps '+issue.conflicts.join(', ')+')':''));
+    // Shortages don't stop a booking: Huw often sources the missing kit on the way. HQ shows them as warnings.
   }
 }
 

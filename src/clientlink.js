@@ -137,8 +137,8 @@ export function acceptedJob(state, job, by, via) {
   const base = {...job, acceptedAt: job.acceptedAt || now, acceptedBy: by, acceptedVia: via, invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs), invoiceDate: job.invoiceDate || now.slice(0, 10)};
   const booked = {...base, stage: 'booked', booking: 'Reserved'};
   const [a, b] = bounds(booked);
-  const problem = !(b > a) ? 'Event dates are needed before booking.' : !(booked.kit || []).length ? 'No equipment on the job yet.' : (shortages(booked, state)[0] ? 'Not enough ' + shortages(booked, state)[0].name + ' in stock.' : '');
-  // If it can't be booked automatically, keep it at Quote sent, marked as accepted, for Huw to sort out.
+  const problem = !(b > a) ? 'Event dates are needed before booking.' : !(booked.kit || []).length ? 'No equipment on the job yet.' : '';
+  // Only missing dates or kit stop the booking; a stock shortage is booked anyway and shown as a warning in HQ.
   return problem ? {job: {...base, stage: 'quote', booking: 'Draft', needsBooking: problem}, booked: false} : {job: (({needsBooking, ...rest}) => rest)(booked), booked: true};
 }
 

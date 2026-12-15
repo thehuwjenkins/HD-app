@@ -35,7 +35,7 @@ function openBooking(id, dir) {
   if (!j) return;
   const st = stageOf(j);
   // Not booked yet: book it now (reserves the kit and creates the invoice), then carry on to book out.
-  // If stock is short, moveTo says exactly what's missing and nothing is booked.
+  // A stock shortage doesn't stop it: it's booked and the shortage shows as a warning.
   if (dir === "out" && !["booked", "out"].includes(st)) {
     if (!j.acceptedAt && !confirm(`${j.title} hasn't been accepted or booked yet.\n\nBook it now? That reserves the kit for its dates and creates the invoice. Then you can book the kit out.`)) return;
     if (!moveTo(id, "booked")) return;

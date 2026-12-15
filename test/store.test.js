@@ -63,7 +63,7 @@ test('migration stops without switching over if backups are not set up', async (
 
 test('migration refuses a workspace that fails its own checks', async () => {
   const s = sampleState();
-  s.jobs[0].kit[0].qty = 99; // more than owned while Reserved
+  s.jobs[0].kit[0].qty = 0; // an equipment line with no quantity
   const env = {DB: makeD1(), BACKUPS: makeR2(), FILES: makeR2()};
   seedLegacy(env, s);
   const r = await migrate(env, OWNER);
@@ -122,9 +122,17 @@ test('creates, deletes and settings', async () => {
 test('changes that break stock rules are refused and nothing is written', async () => {
   const env = await migratedEnv();
   const job = structuredClone(sampleState().jobs[0]);
-  job.kit[0].qty = 50;
-  await assert.rejects(applyChanges(env, OWNER, [put('tasks', {id: 78, title: 'x'}, 0), put('jobs', job, 1)]), /short by/);
+  job.kit[0].qty = 0;
+  await assert.rejects(applyChanges(env, OWNER, [put('tasks', {id: 78, title: 'x'}, 0), put('jobs', job, 1)]), /Invalid equipment line/);
   assert.equal((await loadState(env)).state.tasks.length, 0);
+});
+
+test('a booked job can be short of stock (Huw sources the rest elsewhere)', async () => {
+  const env = await migratedEnv();
+  const job = structuredClone(sampleState().jobs[0]);
+  job.kit[0].qty = 50;
+  await applyChanges(env, OWNER, [put('jobs', job, 1)]);
+  assert.equal((await loadState(env)).state.jobs[0].kit[0].qty, 50);
 });
 
 test('a conflict part-way through a save rolls back the whole save', async () => {
