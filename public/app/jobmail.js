@@ -29,7 +29,7 @@ function jobActionsMenu(j) {
   const groups = [
     next && ["Next step", next],
     ["Client", (me.money && !j.acceptedAt ? b("Send quote", `sendToClient(${j.id},'quote')`) : "") + (me.owner ? b(j.invoiceNo ? "Send invoice " + esc(j.invoiceNo) : "Send invoice", `sendToClient(${j.id},'invoice')`) : "") + b("✉ Emails", `openJobEmail(${j.id})`) + b("Activity (opened, replies)", `openActivity(${j.id})`) + (me.money && j.invoiceNo ? b("Payments", `openPayments(${j.id})`) : "")],
-    ["Kit", b("Picking list", `printJob(${j.id})`) + b("Van pack", `openLoadPlanner(${j.id})`) + (canWrite("jobs") ? b("Book out", `openBooking(${j.id},'out')`) + b("Book in", `openBooking(${j.id},'in')`) : "")],
+    ["Kit", b("Picking list", `printJob(${j.id})`) + b("Van pack", `openLoadPlanner(${j.id})`) + b(shortages(j, db).length ? "⚠ Sort shortage" : "Cross-hire", `sortShortage(${j.id})`) + (canWrite("jobs") ? b("Book out", `openBooking(${j.id},'out')`) + b("Book in", `openBooking(${j.id},'in')`) : "")],
     ["Job", b("Open / edit job", `editJob(${j.id})`) + (() => { const pl = db.plans.find((x) => x.jobId === j.id); return pl ? b("Event plan", `openPlan(${pl.id})`) : b("Plan event", `planDialog(${j.id})`); })() + b("Crew", `crewInviteEditor(${j.id})`) + driveButtons("job:" + j.id, `saveJobToDrive(${j.id})`) + b("Duplicate", `duplicateJob(${j.id})`) + (canWrite("jobTemplates") ? b("Save as template", `templateFromJob(${j.id})`) : "")],
     ["", b("Delete job", `deleteJob(${j.id})`, "danger")],
   ].filter((g) => g && g[1]);

@@ -1027,3 +1027,9 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .seg span { display: block; padding: 7px 14px; border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--text-2); }
 .seg input:checked + span { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px #0000002e; }
 .seg input:focus-visible + span { outline: 2px solid var(--accent); }
+.ch-dialog { max-width: 860px !important; }
+.ch-row { display: grid; grid-template-columns: 1.3fr 90px 1.5fr 140px 110px 36px; gap: 8px 10px; align-items: end; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.ch-row label { display: flex; flex-direction: column; gap: 4px; }
+.ch-row .ch-item { align-self: center; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
+.ch-row .ch-wide:last-of-type { grid-column: 1 / -2; }
+@media (max-width: 760px) { .ch-row { grid-template-columns: 1fr 1fr; } .ch-row .ch-item, .ch-row .ch-wide { grid-column: 1 / -1; } }

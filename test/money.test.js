@@ -48,3 +48,17 @@ test('quote references start at HDE0082 and count up', async () => {
   assert.equal(quoteRef({id: 5, quoteNo: 'HDE0083'}), 'HDE0083');
   assert.equal(quoteRef({id: 5}), 'Ref 5');
 });
+
+test('a confirmed cross-hire covers a shortage; an unconfirmed one does not', async () => {
+  const {shortages} = await import('../public/app/stock.js');
+  const job = {id: 1, title: 'Gig', booking: 'Reserved', start: '2027-01-01T10:00', end: '2027-01-02T10:00', kit: [{item: 'XLR', qty: 20}]};
+  const state = {inventory: [{name: 'XLR', qty: 10, service: 0}], jobs: [job], packages: [], crossHires: []};
+  assert.equal(shortages(job, state)[0].short, 10);
+  state.crossHires.push({id: 5, jobId: 1, item: 'XLR', qty: 6, supplier: 'Mate', status: 'Asked'});
+  assert.equal(shortages(job, state)[0].short, 10, 'asked is not relied on');
+  state.crossHires[0].status = 'Confirmed';
+  assert.equal(shortages(job, state)[0].short, 4);
+  assert.equal(shortages(job, state)[0].hiredIn, 6);
+  state.crossHires.push({id: 6, jobId: 1, item: 'XLR', qty: 4, supplier: 'Shop', status: 'Collected'});
+  assert.equal(shortages(job, state).length, 0);
+});

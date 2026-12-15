@@ -112,10 +112,18 @@ export function shortages(job, state) {
       const demand = quantity + active.reduce((n,j)=>n+j.qty,0);
       if(demand>peak){peak=demand; conflicts=active.map(j=>j.title);}
     }
-    if(peak>owned) issues.push({name,required:peak,owned,short:peak-owned,conflicts});
+    // Kit hired in for this job (confirmed or further on) covers that much of the gap.
+    const cover=hiredIn(job,state,name);
+    if(peak>owned+cover) issues.push({name,required:peak,owned,short:peak-owned-cover,conflicts,...(cover?{hiredIn:cover}:{})});
   }
   return issues;
 }
+// ---------- Cross-hire (kit sourced from someone else for a job) ----------
+export const CROSS_HIRE_STATUSES=['Asked','Confirmed','Collected','Returned'];
+// Asked isn't relied on yet; from Confirmed on, the hired-in kit covers the shortage.
+const covers=h=>['Confirmed','Collected','Returned'].includes(h.status);
+export function jobCrossHires(job,state){return (state.crossHires||[]).filter(h=>h.jobId!=null&&String(h.jobId)===String(job.id));}
+export function hiredIn(job,state,name){return jobCrossHires(job,state).filter(h=>h.item===name&&covers(h)).reduce((n,h)=>n+(Number(h.qty)||0),0);}
 // Short fingerprint of a document's text. An approval stores the fingerprint of the exact text approved,
 // so any later edit is detectable and the approval no longer applies.
 export function fingerprint(text){
@@ -533,4 +541,4 @@ export function jobTerms(job,company={},client={}){
   return {kind,title:String(company[kind==='install'?'termsInstallTitle':'termsHireTitle']||'').trim()||TERMS_KINDS[kind],text};
 }
 // Shared with the browser: the owner page loads this file as a module and uses the same checks.
-if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
