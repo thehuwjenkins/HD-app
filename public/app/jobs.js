@@ -235,10 +235,41 @@ function addCustomLine() {
   draftKit.push({ item, qty: 1, price, category: guessCategory(item), external: true });
   refreshKit();
 }
+// Crew day rates (Branding › Crew day rates). These are the defaults until they are changed there.
+const DEFAULT_CREW_RATES = [
+  { dept: "Sound", role: "Driver", rate: 150 },
+  { dept: "Sound", role: "Sound tech", rate: 250 },
+  { dept: "Sound", role: "Sound engineer", rate: 300 },
+  { dept: "Lighting", role: "Lighting engineer", rate: 300 },
+  { dept: "Lighting", role: "Lighting tech", rate: 250 },
+];
+function crewRates() {
+  const r = db.company?.crewRates;
+  return Array.isArray(r) && r.length ? r : DEFAULT_CREW_RATES;
+}
+// "+ Crew": pick a role from the rate card (adds one person for one day at its day rate), or type another.
 function addCrewLine() {
-  const role = prompt("Crew role (e.g. Sound engineer, Stage hand, Lighting operator)", "Sound engineer");
-  if (!role) return;
-  draftKit.push({ item: role.trim(), qty: 1, time: 1, unit: "day", price: 0, category: CREW_CAT, external: true });
+  $("crewPick")?.remove();
+  const root = document.createElement("div");
+  root.className = "modal";
+  root.id = "crewPick";
+  const depts = [...new Set(crewRates().map((r) => r.dept || "Crew"))];
+  root.innerHTML = `<div class="panel crew-pick"><div class="line"><h2 style="margin:0">Add crew</h2><button class="btn small ghost" onclick="$('crewPick').remove()">Close</button></div>
+    ${depts.map((d) => `<h3>${esc(d)}</h3><div class="crew-pick-row">${crewRates().map((r, i) => ((r.dept || "Crew") === d ? `<button class="btn secondary" type="button" onclick="pickCrew(${i})"><b>${esc(r.role)}</b><span>${me.money ? money(r.rate) + " / day" : ""}</span></button>` : "")).join("")}</div>`).join("")}
+    <div class="toolbar" style="margin-top:14px"><button class="btn small ghost" type="button" onclick="pickCrew(-1)">Another role…</button>${me.owner ? `<a class="muted" href="#" onclick="$('crewPick').remove();go('Branding');setTimeout(()=>$('crewRates')?.scrollIntoView(),50);return false">Change day rates</a>` : ""}</div></div>`;
+  root.onclick = (e) => e.target === root && root.remove();
+  document.body.appendChild(root);
+}
+function pickCrew(i) {
+  const r = crewRates()[i];
+  let role = r?.role, rate = Number(r?.rate) || 0;
+  if (!r) {
+    role = prompt("Crew role (e.g. Stage hand, Rigger)", "");
+    if (!role) return;
+    role = role.trim();
+  }
+  $("crewPick")?.remove();
+  draftKit.push({ item: role, qty: 1, time: 1, unit: "day", price: rate, category: CREW_CAT, external: true });
   refreshKit();
 }
 function setKitField(n, field, value) {

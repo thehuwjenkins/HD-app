@@ -1051,3 +1051,9 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .bank-box .hint { grid-column: 1 / -1; margin: 0; }
 
 .pkg-short { margin-top: 6px; font-size: 13px; line-height: 1.6; }
+
+.crew-pick { max-width: 560px; }
+.crew-pick h3 { margin: 14px 0 8px; font-size: 14px; }
+.crew-pick-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.crew-pick-row .btn { display: grid; justify-items: start; gap: 2px; text-align: left; }
+.crew-pick-row .btn span { font-size: 12px; opacity: .75; font-weight: 500; }

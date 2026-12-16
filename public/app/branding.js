@@ -56,7 +56,7 @@ function branding() {
       <div class="jobcard doc-logo-preview"><img src="${esc((db.branding || {}).docLogo || DOC_LOGO)}" alt="Document logo"></div>
       <label class="muted">Choose a different PNG, WebP or SVG (up to 5 MB)</label><input class="field" type="file" accept="image/png,image/webp,image/svg+xml" onchange="uploadDocLogo(this)">
       ${(db.branding || {}).docLogo ? `<div class="toolbar" style="margin-top:10px"><button class="btn secondary" onclick="resetDocLogo()">Use the standard HD Events document logo</button></div>` : ""}`,
-  ) + paymentsPanel() + contractsPanel() + clientDocsPanel() + drivePanel();
+  ) + crewRatesPanel() + paymentsPanel() + contractsPanel() + clientDocsPanel() + drivePanel();
 }
 async function uploadBrandLogo(input) {
   let file = input.files && input.files[0];
@@ -105,4 +105,29 @@ function removeBrandLogo() {
   db.branding = {};
   save();
   render();
+}
+
+// Crew day rates used by "+ Crew" on quotes.
+let crewRateDraft = null;
+function crewRatesPanel() {
+  if (!me.owner) return "";
+  const rows = crewRateDraft || crewRates().map((r) => ({ ...r }));
+  crewRateDraft = rows;
+  return panel(
+    "Crew day rates",
+    `<div id="crewRates"><p class="hint">Used by <b>+ Crew</b> on a quote: pick a role and it goes on at this day rate. You can still change the price, days or hours on the quote.</p>
+    <table class="pkg-table"><thead><tr><th>Department</th><th>Role</th><th class="num">£ per day</th><th></th></tr></thead><tbody>${rows
+      .map((r, i) => `<tr><td><input class="field" value="${esc(r.dept || "")}" oninput="crewRateDraft[${i}].dept=this.value"></td><td><input class="field" value="${esc(r.role || "")}" oninput="crewRateDraft[${i}].role=this.value"></td><td class="num"><input class="field" type="number" min="0" step="1" value="${esc(r.rate ?? "")}" oninput="crewRateDraft[${i}].rate=this.value" style="max-width:120px"></td><td><button class="btn small ghost" type="button" onclick="crewRateDraft.splice(${i},1);render()">Remove</button></td></tr>`)
+      .join("")}</tbody></table>
+    <div class="toolbar" style="margin-top:10px"><button class="btn small secondary" type="button" onclick="crewRateDraft.push({dept:'Sound',role:'',rate:''});render()">+ Add role</button><button class="btn small" type="button" onclick="saveCrewRates()">Save day rates</button></div></div>`,
+  );
+}
+function saveCrewRates() {
+  const rows = (crewRateDraft || []).map((r) => ({ dept: String(r.dept || "").trim() || "Crew", role: String(r.role || "").trim(), rate: Number(r.rate) })).filter((r) => r.role);
+  if (rows.some((r) => !(r.rate >= 0))) return alert("Each role needs a day rate of £0 or more.");
+  db.company = { ...(db.company || {}), crewRates: rows };
+  crewRateDraft = null;
+  save();
+  render();
+  toast("Crew day rates saved");
 }
