@@ -547,4 +547,17 @@ export function jobTerms(job,company={},client={}){
   return {kind,title:String(company[kind==='install'?'termsInstallTitle':'termsHireTitle']||'').trim()||TERMS_KINDS[kind],text};
 }
 // Shared with the browser: the owner page loads this file as a module and uses the same checks.
-if (typeof window !== 'undefined') Object.assign(window, {bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+// Bank details for invoices, one per line. Uses the separate fields from Branding, or the older
+// single free-text box if that's all there is. Empty string when nothing is set.
+export function bankText(co={}){
+  const sort=String(co.bankSortCode||'').replace(/\D/g,'');
+  const lines=[
+    co.bankAccountName&&'Account name: '+co.bankAccountName,
+    co.bankName&&'Bank: '+co.bankName,
+    sort&&'Sort code: '+(sort.length===6?sort.replace(/(\d\d)(\d\d)(\d\d)/,'$1-$2-$3'):co.bankSortCode),
+    co.bankAccountNo&&'Account number: '+co.bankAccountNo,
+    co.bankIban&&'IBAN: '+co.bankIban,
+  ].filter(Boolean);
+  return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
+}
+if (typeof window !== 'undefined') Object.assign(window, {bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

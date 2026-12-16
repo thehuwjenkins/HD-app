@@ -148,6 +148,7 @@ function sendToClient(id, kind, why = "") {
   const c = db.clients.find((x) => String(x.id) === String(j.clientId)) || {};
   const co = db.company?.name || "HD Events";
   const total = money(quoteSummary(j, { vatRegistered: !!db.company?.vatNumber }).gross);
+  if (kind === "invoice" && !bankText(db.company || {}) && !confirm("Your bank details aren't set up yet, so this invoice won't show how to pay by bank transfer.\n\nAdd them under Branding › Bank details for invoices. Send anyway?")) return;
   let subject = kind === "quote" ? `Quotation ${quoteRef(j)}: ${j.title}` : `Invoice ${j.invoiceNo}: ${j.title}`;
   let body =
     kind === "quote"

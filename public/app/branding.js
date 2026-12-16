@@ -1,7 +1,14 @@
 function saveCompanyDetails(e) {
   e.preventDefault();
   // Merge, so settings kept elsewhere (terms, card fee, client documents) aren't wiped.
-  db.company = { ...(db.company || {}), ...Object.fromEntries(new FormData(e.target)) };
+  const d = Object.fromEntries(new FormData(e.target));
+  const sort = String(d.bankSortCode || "").replace(/\D/g, ""),
+    acc = String(d.bankAccountNo || "").replace(/\s/g, "");
+  if (d.bankSortCode && sort.length !== 6) return alert("The sort code should be 6 digits, like 12-34-56.");
+  if (d.bankAccountNo && !/^\d{8}$/.test(acc)) return alert("The account number should be 8 digits.");
+  if (d.bankSortCode) d.bankSortCode = sort.replace(/(\d\d)(\d\d)(\d\d)/, "$1-$2-$3");
+  if (d.bankAccountNo) d.bankAccountNo = acc;
+  db.company = { ...(db.company || {}), ...d };
   save();
   render();
 }
@@ -29,7 +36,6 @@ function branding() {
       ["vatNumber", "VAT number (leave blank if not VAT registered)"],
       ["paymentDays", "Invoice payment terms in days (e.g. 30)"],
       ["paymentTerms", "Payment terms wording for quotes and invoices"],
-      ["bankDetails", "Bank details for invoices (name, sort code, account)"],
     ]
       .map(
         ([key, label]) =>
@@ -37,7 +43,15 @@ function branding() {
       )
       .join(
         "",
-      )}<label><span class="muted">When a client accepts a quote online</span><select class="field" name="autoAcceptEmail"><option value="on" ${(db.company || {}).autoAcceptEmail !== "off" ? "selected" : ""}>Email them a thank-you with the invoice and terms (automatic)</option><option value="off" ${(db.company || {}).autoAcceptEmail === "off" ? "selected" : ""}>Don't email: I'll send the invoice myself</option></select></label><label><span class="muted">Default quote layout for new jobs</span><select class="field" name="quoteStyle">${QUOTE_STYLES.map(([v, l]) => `<option value="${v}" ${v === ((db.company || {}).quoteStyle || "category") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><div class="wide"><button class="btn" type="submit">Save company details</button></div></form><hr><p class="hint">Add your actual company logo here. It will appear in the navigation and on printed documents. Changes are saved in the staff workspace.</p><div class="jobcard" style="text-align:center;min-height:130px;display:flex;align-items:center;justify-content:center">${b.logo ? `<img src="${esc(b.logo)}" alt="Current company logo" style="max-height:160px;max-width:90%;object-fit:contain">` : "<strong>HD EVENTS — No logo uploaded yet</strong>"}</div><label class="muted">Choose a PNG, JPEG, SVG or WebP logo (up to 5 MB)</label><input class="field" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="uploadBrandLogo(this)"><div class="toolbar" style="margin-top:15px"><button class="btn secondary" onclick="removeBrandLogo()">Remove logo</button><button class="btn secondary" onclick="go('Overview')">Back to dashboard</button></div><p class="hint">Tip: a transparent PNG or SVG with light wording works best on the dark sidebar.</p>
+      )}<fieldset class="bank-box"><legend>Bank details for invoices</legend><p class="hint">Shown on every invoice, the client's invoice page and the automatic thank-you email, with the invoice number as the payment reference.</p>${[
+        ["bankAccountName", "Account name", "e.g. HD Events Ltd"],
+        ["bankName", "Bank", "e.g. Starling"],
+        ["bankSortCode", "Sort code", "12-34-56"],
+        ["bankAccountNo", "Account number", "8 digits"],
+        ["bankIban", "IBAN (optional, for payments from abroad)", ""],
+      ]
+        .map(([key, label, ph]) => `<label><span class="muted">${label}</span><input class="field" name="${key}" placeholder="${ph}" value="${esc((db.company || {})[key] || "")}"${key === "bankSortCode" || key === "bankAccountNo" ? ' inputmode="numeric"' : ""}></label>`)
+        .join("")}${(db.company || {}).bankDetails && !(db.company || {}).bankAccountNo ? `<p class="hint">Currently shown: ${esc(db.company.bankDetails)}</p>` : ""}</fieldset><label><span class="muted">When a client accepts a quote online</span><select class="field" name="autoAcceptEmail"><option value="on" ${(db.company || {}).autoAcceptEmail !== "off" ? "selected" : ""}>Email them a thank-you with the invoice and terms (automatic)</option><option value="off" ${(db.company || {}).autoAcceptEmail === "off" ? "selected" : ""}>Don't email: I'll send the invoice myself</option></select></label><label><span class="muted">Default quote layout for new jobs</span><select class="field" name="quoteStyle">${QUOTE_STYLES.map(([v, l]) => `<option value="${v}" ${v === ((db.company || {}).quoteStyle || "category") ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label><div class="wide"><button class="btn" type="submit">Save company details</button></div></form><hr><p class="hint">Add your actual company logo here. It will appear in the navigation and on printed documents. Changes are saved in the staff workspace.</p><div class="jobcard" style="text-align:center;min-height:130px;display:flex;align-items:center;justify-content:center">${b.logo ? `<img src="${esc(b.logo)}" alt="Current company logo" style="max-height:160px;max-width:90%;object-fit:contain">` : "<strong>HD EVENTS — No logo uploaded yet</strong>"}</div><label class="muted">Choose a PNG, JPEG, SVG or WebP logo (up to 5 MB)</label><input class="field" type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" onchange="uploadBrandLogo(this)"><div class="toolbar" style="margin-top:15px"><button class="btn secondary" onclick="removeBrandLogo()">Remove logo</button><button class="btn secondary" onclick="go('Overview')">Back to dashboard</button></div><p class="hint">Tip: a transparent PNG or SVG with light wording works best on the dark sidebar.</p>
       <hr><h3>Logo for quotes, invoices and printouts</h3><p class="hint">Used on white paper, so it needs dark wording on a transparent background.</p>
       <div class="jobcard doc-logo-preview"><img src="${esc((db.branding || {}).docLogo || DOC_LOGO)}" alt="Document logo"></div>
       <label class="muted">Choose a different PNG, WebP or SVG (up to 5 MB)</label><input class="field" type="file" accept="image/png,image/webp,image/svg+xml" onchange="uploadDocLogo(this)">

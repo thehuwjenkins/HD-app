@@ -2,7 +2,7 @@
 // token is the key, and the page shows just that one job's quote. The client can accept it online.
 // After acceptance the same link shows the invoice with payment details.
 import {loadState, applyChanges, Conflict, Invalid} from './store.js';
-import {quoteSummary, quoteItemLines, quoteRef, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus} from '../public/app/stock.js';
+import {quoteSummary, quoteItemLines, quoteRef, bankText, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus} from '../public/app/stock.js';
 import {stripeReady, cardCharge, createCheckout, rememberSession, confirmSessions} from './payments.js';
 import {escapeText as e} from './pages.js';
 import {sameSite} from './crew.js';
@@ -102,7 +102,7 @@ function render(state, job, msg = '') {
         return `<div class="pay"><h2 style="margin-top:0">Pay by card</h2><p>Pay securely by card, Apple Pay or Google Pay.${fee ? ' A card processing fee is included in the amounts below. Bank transfer has no fee.' : ''}</p>
         ${dep ? btn(dep, 'deposit', 'Pay deposit') : ''}${btn(full, 'full', dep ? 'Pay in full' : 'Pay')}<p class="small">Payments are handled by Stripe. We never see your card details.</p></div>`;
       })() : '';
-      after = `${payments}${schedule}${card}<h2>${card ? 'Or pay by bank transfer' : 'How to pay'}</h2><div class="note">${co.bankDetails ? e(co.bankDetails) : 'Payment details will follow from ' + e(co.name || 'HD Events') + '.'}
+      after = `${payments}${schedule}${card}<h2>${card ? 'Or pay by bank transfer' : 'How to pay'}</h2><div class="note">${bankText(co) ? e(bankText(co)) : 'Payment details will follow from ' + e(co.name || 'HD Events') + '.'}
 Please use ${e(job.invoiceNo)} as the payment reference.${co.paymentTerms ? '\n' + e(co.paymentTerms) : ''}${co.vatNumber ? '' : '\nNot VAT registered: no VAT has been charged.'}</div>`;
     }
     const docs = ps.fully ? clientDocs(co) : [];
@@ -166,7 +166,7 @@ Thank you for accepting our quotation ${quoteRef(job)} for ${job.title}${when}. 
 Your invoice ${job.invoiceNo} for ${money(q.gross)} is ready. You can view it, save it as a PDF and pay online here:
 ${link}
 
-${pay} Please use ${job.invoiceNo} as the payment reference.${co.paymentTerms ? '\n' + co.paymentTerms : ''}${terms}
+${pay}${bankText(co) ? '\n\nTo pay by bank transfer:\n' + bankText(co) + '\n' : ''} Please use ${job.invoiceNo} as the payment reference.${co.paymentTerms ? '\n' + co.paymentTerms : ''}${terms}
 
 If anything needs changing, just reply to this email.
 

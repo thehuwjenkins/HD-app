@@ -71,3 +71,10 @@ test('packages can only be built from inventory items', async () => {
   assert.throws(() => validate({...base, packages: [{id: 9, name: 'Empty', items: []}]}), /at least one item/);
   assert.throws(() => validate({...base, packages: [{id: 9, name: 'Small PA', items: [{id: 1, qty: 0}]}]}), /quantity/);
 });
+
+test('bank details for invoices: separate fields, or the older free text', async () => {
+  const {bankText} = await import('../public/app/stock.js');
+  assert.equal(bankText({}), '');
+  assert.equal(bankText({bankDetails: ' Old text '}), 'Old text');
+  assert.equal(bankText({bankAccountName: 'Example Ltd', bankSortCode: '123456', bankAccountNo: '12345678'}), 'Account name: Example Ltd\nSort code: 12-34-56\nAccount number: 12345678');
+});
