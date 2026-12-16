@@ -78,3 +78,24 @@ test('bank details for invoices: separate fields, or the older free text', async
   assert.equal(bankText({bankDetails: ' Old text '}), 'Old text');
   assert.equal(bankText({bankAccountName: 'Example Ltd', bankSortCode: '123456', bankAccountNo: '12345678'}), 'Account name: Example Ltd\nSort code: 12-34-56\nAccount number: 12345678');
 });
+
+test('detailed quote: a package is its own heading at its package price, with normal rates and the saving', async () => {
+  const {quoteItemLines, quoteSummary} = await import('../public/app/stock.js');
+  const inventory = [{name: 'PS10', price: 60}, {name: 'Stand', price: 10}, {name: 'Case', price: 20}];
+  const job = {kit: [
+    {item: 'PS10', qty: 2, price: 135, category: 'Audio', package: 'Small PA', pkg: 7, listPrice: 60},
+    {item: 'Stand', qty: 2, price: 0, category: 'Audio', package: 'Small PA', pkg: 7}, // older line: rate from inventory
+    {item: 'Case', qty: 1, price: 0, category: 'Transport', package: 'Small PA', pkg: 7, included: true, listPrice: 20},
+    {item: 'XLR', qty: 4, price: 2, category: 'Audio'},
+  ]};
+  const [pkg, audio] = quoteItemLines(job, inventory);
+  assert.equal(pkg.name, 'Small PA'); assert.equal(pkg.package, true);
+  assert.equal(pkg.total, 270); // the package price actually charged
+  assert.equal(pkg.listTotal, 160); // 2×60 + 2×10 + 1×20
+  assert.equal(pkg.saving, 0); // dearer than separate hire: no saving shown
+  assert.deepEqual(pkg.lines.map((l) => l.rate), [60, 10, 20]);
+  assert.equal(audio.name, 'Audio'); assert.equal(audio.total, 8);
+  assert.equal(quoteSummary(job).sub, 278); // totals unchanged
+  const cheap = quoteItemLines({kit: job.kit.map((k) => k.package ? {...k, price: k.item === 'PS10' ? 50 : 0} : k)}, inventory)[0];
+  assert.equal(cheap.total, 100); assert.equal(cheap.saving, 60);
+});

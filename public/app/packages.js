@@ -143,7 +143,7 @@ function addSelectedPackage() {
   const p = db.packages.find((x) => String(x.id) === $("packagePick").value);
   if (!p) return alert("Choose a saved package first.");
   const instance = uid();
-  for (const { qty, item, unit, free } of packagePricing(p, db.inventory).lines) draftKit.push({ item: item.name, qty, price: unit, category: item.category || guessCategory(item.name), package: p.name, pkg: instance, pkgId: p.id, ...(free ? { included: true } : {}), ...(p.keepTogether ? { kept: true } : {}) });
+  for (const { qty, item, unit, free } of packagePricing(p, db.inventory).lines) draftKit.push({ item: item.name, qty, price: unit, category: item.category || guessCategory(item.name), package: p.name, pkg: instance, pkgId: p.id, listPrice: Number(item.price) || 0, ...(free ? { included: true } : {}), ...(p.keepTogether ? { kept: true } : {}) });
   $("packagePick").value = "";
   refreshKit();
   toast(p.name + " added to the quote");

@@ -62,7 +62,8 @@ test('a detailed quote lists every item with its price; included items show as I
   const env = await setup({quoteStyle: 'itemised', kit: [{item: 'Nexo PS10', qty: 2, price: 45, category: 'Audio'}, {item: 'Speaker stand', qty: 2, price: 0, category: 'Audio', package: 'PA pack'}, {item: 'Sound engineer', qty: 1, time: 2, unit: 'day', price: 200, category: 'Labour / Crew', external: true}]});
   const html = await (await get(env, '/q/' + TOK)).text();
   assert.match(html, /Nexo PS10<\/td><td>2<\/td><td class="num">£45\.00<\/td><td class="num">£90\.00/);
-  assert.match(html, /Speaker stand <span class="muted">\(part of PA pack\)<\/span><\/td><td>2<\/td><td class="num">Included/);
+  assert.match(html, /PA pack <span class="muted">· package<\/span>/);
+  assert.match(html, /Speaker stand<\/td><td>2<\/td><td class="num">Included/);
   assert.match(html, /Sound engineer[\s\S]*£400\.00/);
   assert.match(html, /Total<\/td><td class="num">£480\.00/);
   assert.doesNotMatch(html, /Audio equipment/);

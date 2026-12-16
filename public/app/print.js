@@ -17,7 +17,7 @@ h2{font-size:14px;margin:18px 0 6px;padding-bottom:3px;border-bottom:1px solid #
 table{width:100%;border-collapse:collapse;margin-top:4px}th,td{border:1px solid #c5ccd6;padding:6px 7px;text-align:left;vertical-align:top}
 th{background:#eef1f6;font-size:11px;text-transform:uppercase;letter-spacing:.03em}tr{break-inside:avoid}
 td.num,th.num{text-align:right}td.box{width:44px;text-align:center}.box i{display:inline-block;width:14px;height:14px;border:1.5px solid #111827;border-radius:2px}
-.cat td{background:#f6f8fb;font-weight:700}.muted{color:#6b7280}.warn{color:#b42318;font-weight:700}.ok{color:#067647;font-weight:700}
+.cat td{background:#f6f8fb;font-weight:700}.pkg-head td{background:#eef6f7;border-top:2px solid #0e7490}.pkg-line td:first-child{padding-left:20px}.pkg-save td{background:#f0fdf4;color:#067647;font-weight:600;font-size:.92em}.muted{color:#6b7280}.warn{color:#b42318;font-weight:700}.ok{color:#067647;font-weight:700}
 .totals{margin-left:auto;width:55%;margin-top:10px}.totals td{border:0;border-bottom:1px solid #e5e7eb}.totals tr.grand td{font-size:15px;font-weight:700;border-top:2px solid #111827}
 .note{margin-top:14px;padding:10px 12px;border:1px solid #c5ccd6;border-radius:6px;white-space:pre-wrap}
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}.sign div{border-top:1px solid #111827;padding-top:4px;font-size:11px;color:#374151}
@@ -25,7 +25,7 @@ td.num,th.num{text-align:right}td.box{width:44px;text-align:center}.box i{displa
 svg{max-width:100%;height:auto;display:block;margin:6px 0}.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.swatch.num{width:auto;min-width:16px;height:16px;padding:0 3px;color:#fff;font-size:10px;font-weight:700;text-align:center;line-height:16px;vertical-align:-3px}.load-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin:6px 0}.load-legend>span{white-space:nowrap}.hint{color:#6b7280;font-size:11px}
 .stage-h{break-after:avoid}tr.acc td{font-size:11px;background:#fbfbfd}tr.acc td:nth-child(4){padding-left:18px}.lead-title{font:700 24px/1.2 Arial,sans-serif;margin:16px 0 14px}
 @media print{body{background:#fff}.actions{display:none!important}.sheet{box-shadow:none;margin:0;max-width:none;padding:0}
-@page{size:A4;margin:12mm}.ph:after,th,.cat td,.swatch,svg{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
+@page{size:A4;margin:12mm}.ph:after,th,.cat td,.pkg-save td,.swatch,svg{-webkit-print-color-adjust:exact;print-color-adjust:exact}}`;
 
 // The HD Events logo for white paper (black wording, coloured wave, transparent background).
 const DOC_LOGO = "/logo-print.png";
@@ -158,8 +158,14 @@ function billingTable(j) {
   const crew = (j.kit || []).filter((k) => isCrewLine(k) && lineTotal(k) > 0);
   const sections = t.totals.filter((x) => x.name !== CREW_CAT);
   const itemRows = () =>
-    quoteItemLines(j)
-      .map((g) => `<tr class="cat"><td colspan="3">${esc(g.name)}</td><td class="num">${pMoney(g.total)}</td></tr>` + g.lines.map((l) => `<tr><td>${esc(l.item)}${l.note ? ` <span class="muted">(${esc(l.note)})</span>` : ""}</td><td>${l.qty}</td><td class="num">${l.included ? "Included" : pMoney(l.rate)}</td><td class="num">${l.included ? "" : pMoney(l.total)}</td></tr>`).join(""))
+    quoteItemLines(j, db.inventory)
+      .map((g) =>
+        g.package
+          ? `<tr class="cat pkg-head"><td colspan="3">${esc(g.name)} <span class="muted">· package</span></td><td class="num">${pMoney(g.total)}</td></tr>` +
+            g.lines.map((l) => `<tr class="pkg-line"><td>${esc(l.item)}${l.note ? ` <span class="muted">(${esc(l.note)})</span>` : ""}</td><td>${l.qty}</td><td class="num">${l.rate ? pMoney(l.rate) : "Included"}</td><td class="num muted">${l.rate ? pMoney(l.total) : ""}</td></tr>`).join("") +
+            (g.saving > 0 ? `<tr class="pkg-save"><td colspan="3">Hired separately ${pMoney(g.listTotal)} · package price ${pMoney(g.total)}</td><td class="num">You save ${pMoney(g.saving)}</td></tr>` : "")
+          : `<tr class="cat"><td colspan="3">${esc(g.name)}</td><td class="num">${pMoney(g.total)}</td></tr>` + g.lines.map((l) => `<tr><td>${esc(l.item)}${l.note ? ` <span class="muted">(${esc(l.note)})</span>` : ""}</td><td>${l.qty}</td><td class="num">${l.included ? "Included" : pMoney(l.rate)}</td><td class="num">${l.included ? "" : pMoney(l.total)}</td></tr>`).join(""),
+      )
       .join("");
   const rows =
     ((j.quoteStyle || db.company?.quoteStyle) === "itemised" ? itemRows() : sections.map((x) => `<tr><td>${esc(x.name)}${x.name === "Transport" || x.name === "Install" ? "" : " equipment"}</td><td></td><td></td><td class="num">${pMoney(x.total)}</td></tr>`).join("")) +

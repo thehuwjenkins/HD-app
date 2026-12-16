@@ -457,16 +457,29 @@ export function quoteSummary(job,{vatRegistered=false}={}){
 }
 // Detailed (itemised) quote: every equipment line under its section, with qty, rate and total.
 // Lines priced at nothing show as "Included" (e.g. free items in a package). Crew stays in quoteSummary().crew.
-export function quoteItemLines(job){
+// Each package on the job is its own group, first: its items at their normal hire rates (what they
+// would cost booked separately), the package price that is actually charged, and the saving.
+export function quoteItemLines(job,inventory=[]){
+  const r2=n=>Math.round(n*100)/100;
   const order=c=>(QUOTE_SECTIONS.indexOf(c)+1)||99;
-  const groups=new Map();
+  const groups=new Map(),packs=new Map();
+  const listRate=k=>{if(k.listPrice!==undefined&&k.listPrice!==null&&k.listPrice!=='')return Number(k.listPrice)||0;const i=inventory.find(x=>x.name===k.item);return i?Number(i.price)||0:Number(k.price)||0;};
   for(const k of job.kit||[]){
     const c=k.category||'Audio';if(c===CREW_CATEGORY)continue;
+    const total=r2(lineAmount(k)),qty=Number(k.qty)||0;
+    if(k.package){
+      const key=String(k.pkg||k.package);
+      if(!packs.has(key))packs.set(key,{name:k.package,package:true,lines:[],total:0,listTotal:0});
+      const g=packs.get(key),rate=listRate(k);
+      g.lines.push({item:k.item,qty,rate,total:r2(qty*rate),included:!!k.included,note:k.included?'included free':''});
+      g.total=r2(g.total+total);g.listTotal=r2(g.listTotal+qty*rate);
+      continue;
+    }
     if(!groups.has(c))groups.set(c,[]);
-    const total=Math.round(lineAmount(k)*100)/100;
-    groups.get(c).push({item:k.item,qty:Number(k.qty)||0,rate:Number(k.price)||0,total,included:!total,note:k.package?'part of '+k.package:k.accessoryOf?'for '+k.accessoryOf:''});
+    groups.get(c).push({item:k.item,qty,rate:Number(k.price)||0,total,included:!total,note:k.accessoryOf?'for '+k.accessoryOf:''});
   }
-  return [...groups].sort(([a],[b])=>order(a)-order(b)).map(([name,lines])=>({name,lines,total:Math.round(lines.reduce((s,l)=>s+l.total,0)*100)/100}));
+  const pk=[...packs.values()].map(g=>({...g,saving:Math.max(0,r2(g.listTotal-g.total))}));
+  return [...pk,...[...groups].sort(([a],[b])=>order(a)-order(b)).map(([name,lines])=>({name,lines,total:r2(lines.reduce((s,l)=>s+l.total,0))}))];
 }
 export const QUOTE_STYLES=[['category','By category (Audio, Lighting, Power, Crew…)','By category'],['itemised','Detailed (every item with its price)','Detailed: every item']];
 // Quote reference: HDE0082, HDE0083, … (one higher than any used so far, starting at HDE0082).
