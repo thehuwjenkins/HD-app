@@ -10,6 +10,14 @@ function packageLines(p) {
     .map((k) => ({ qty: Number(k.qty) || 0, item: db.inventory.find((i) => String(i.id) === String(k.id)) }))
     .filter((x) => x.item && x.qty > 0);
 }
+// Items a package needs more of than you own (owned minus out of service). Kit kept together in other
+// packages is not counted against it here; the job's own stock check covers booked dates.
+function packageShortages(lines) {
+  return lines
+    .map((x) => ({ name: x.item.name, need: x.qty, have: Math.max(0, (Number(x.item.qty) || 0) - (Number(x.item.service) || 0)) }))
+    .filter((x) => x.need > x.have)
+    .map((x) => ({ ...x, short: x.need - x.have }));
+}
 function packageTotals(p) {
   const pr = packagePricing(p, db.inventory);
   const lines = pr.lines;
@@ -27,7 +35,8 @@ function packageTotals(p) {
 function packageCard(p) {
   const t = packageTotals(p);
   const missing = p.items.length - t.lines.length;
-  return `<div class="jobcard package-card"><div class="head"><div><b>${esc(p.name)}</b>${p.keepTogether ? ' <span class="tag cert">Kept together</span>' : ""}<div class="muted">${t.units} item${t.units === 1 ? "" : "s"}${p.keepTogether ? " · set aside from hire stock" : ""}</div></div>
+  const short = packageShortages(t.lines);
+  return `<div class="jobcard package-card"><div class="head"><div><b>${esc(p.name)}</b>${p.keepTogether ? ' <span class="tag cert">Kept together</span>' : ""}<div class="muted">${t.units} item${t.units === 1 ? "" : "s"}${p.keepTogether ? " · set aside from hire stock" : ""}</div>${short.length ? `<div class="pkg-short"><span class="tag warning">⚠ Short</span> ${short.map((x) => `${x.short} × ${esc(x.name)} <span class="muted">(needs ${x.need}, you have ${x.have})</span>`).join(" · ")}</div>` : ""}</div>
     <div class="pkg-totals">${me.money ? `<span><span class="muted">${t.fixed ? "Package price" : "Hire price"}</span><b>${money(t.price)}</b>${t.fixed && t.itemsPrice !== t.price ? `<span class="muted">items ${money(t.itemsPrice)}</span>` : ""}</span><span><span class="muted">Kit value</span><b>${money(t.value)}</b></span>` : ""}<span><span class="muted">Weight</span><b>${kg(t.weight)}</b></span></div></div>
     <details><summary>What's in it</summary><table class="pkg-table"><thead><tr><th>Qty</th><th>Item</th>${me.money ? '<th class="num">Value each</th><th class="num">Charged</th>' : ""}<th class="num">Weight</th></tr></thead><tbody>${t.lines
       .map((x) => `<tr><td>${x.qty}</td><td>${esc(x.item.name)}${x.free ? ' <span class="tag">Included free</span>' : ""}</td>${me.money ? `<td class="num">${hasNum(x.item.value) ? money(x.item.value) : "—"}</td><td class="num">${x.free ? "Free" : money(x.qty * x.unit)}</td>` : ""}<td class="num">${hasNum(x.item.weightKg) ? kg(x.qty * x.item.weightKg) : "—"}</td></tr>`)

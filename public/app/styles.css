@@ -1049,3 +1049,5 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .bank-box { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 14px; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; }
 .bank-box legend { font-weight: 700; padding: 0 6px; }
 .bank-box .hint { grid-column: 1 / -1; margin: 0; }
+
+.pkg-short { margin-top: 6px; font-size: 13px; line-height: 1.6; }
