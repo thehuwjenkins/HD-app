@@ -1,6 +1,7 @@
 // Packages: a named set of inventory items added to a job as one entry, e.g. "2 × PS10 in flight case".
 // Its price is either its own package price or the sum of its items' hire prices; items marked
 // "included free" (the flight case) cost nothing. Weight comes from each item × the quantity.
+let packageNameDraft = null;
 let packageDraft = {},
   packageFree = new Set(),
   packageEditing = null;
@@ -49,7 +50,7 @@ function packages() {
     panel(
       editing ? "Edit package" : "Build a package",
       `<p class="hint"><b>Packages are made only from your inventory</b>: pick kit you own below. A package goes on a job as <b>one entry with one price</b>, e.g. "2 × PS10 in flight case". Tick <b>Free</b> next to anything included at no charge (like the flight case). Leave the package price blank to charge the items' own hire prices. Every item keeps its own value, and stock is still counted per item.</p>
-      <form class="form" onsubmit="savePackage(event)"><label><div class="muted">Package name</div><input class="field" name="name" placeholder="e.g. Small PA — PS10" required value="${esc(editing?.name || "")}"></label><label><div class="muted">Search equipment</div><input class="field" id="packageSearch" placeholder="Search kit" oninput="filterPackageItems(this.value)"></label>
+      <form class="form" onsubmit="savePackage(event)"><label><div class="muted">Package name</div><input class="field" name="name" placeholder="e.g. Small PA — PS10" required value="${esc(packageNameDraft ?? editing?.name ?? "")}" oninput="packageNameDraft=this.value"></label><label><div class="muted">Search equipment</div><input class="field" id="packageSearch" placeholder="Search kit" oninput="filterPackageItems(this.value)"></label><div class="pkg-new-item"><button class="btn small secondary" type="button" onclick="editItem(null)">+ Add new item to inventory</button><span class="hint">Not in the list? Add it to your inventory and it goes straight into this package.</span></div>
       ${me.money ? `<label><div class="muted">Package hire price (optional)</div><input class="field" name="price" type="number" min="0" step="0.01" placeholder="Blank = items' prices added up" value="${esc(editing && hasNum(editing.price) ? editing.price : "")}" oninput="packagePriceDraft=this.value;$('packagePreview').innerHTML=packagePreview()"></label>` : ""}
       <label class="wide check-card"><input type="checkbox" name="keepTogether" ${editing?.keepTogether ? "checked" : ""}> Keep this kit together (always set aside from hire stock, e.g. a built PA rack whose cables never leave it)</label><div class="wide" id="packageItems">${packageItemChoices("")}</div><div class="wide" id="packagePreview">${packagePreview()}</div>
       <div class="wide toolbar"><button class="btn" type="submit">${editing ? "Save changes" : "Save package"}</button>${editing ? `<button class="btn ghost" type="button" onclick="cancelPackageEdit()">Cancel</button>` : ""}</div></form>`,
@@ -110,6 +111,7 @@ function savePackage(e) {
   packageDraft = {};
   packageFree = new Set();
   packagePriceDraft = "";
+  packageNameDraft = null;
   packageEditing = null;
   save();
   render();
@@ -117,6 +119,7 @@ function savePackage(e) {
 function editPackage(id) {
   const p = db.packages.find((x) => x.id === id);
   packageEditing = id;
+  packageNameDraft = null;
   packageDraft = Object.fromEntries(p.items.map((k) => [String(k.id), Number(k.qty)]));
   packageFree = new Set(p.items.filter((k) => k.free).map((k) => String(k.id)));
   packagePriceDraft = hasNum(p.price) ? String(p.price) : "";
@@ -125,6 +128,7 @@ function editPackage(id) {
 }
 function cancelPackageEdit() {
   packageEditing = null;
+  packageNameDraft = null;
   packageDraft = {};
   packageFree = new Set();
   packagePriceDraft = "";

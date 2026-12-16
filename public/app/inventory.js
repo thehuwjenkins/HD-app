@@ -141,8 +141,13 @@ function saveItem(e, id) {
     if (open.length && confirm(`Update the price of ${name} to ${money(next.price)} on ${open.length} enquir${open.length > 1 ? "ies" : "y"} not quoted yet (${open.map((j) => j.title).join(", ")})?`))
       open.forEach((j) => j.kit.forEach((k) => same(k) && (k.price = Number(next.price))));
   }
-  if (isNew) db.inventory.push(next);
-  else {
+  if (isNew) {
+    db.inventory.push(next);
+    if (tab === "Packages" && typeof packageDraft !== "undefined") {
+      packageDraft[String(next.id)] = 1;
+      toast?.(name + " added to the inventory and to this package");
+    }
+  } else {
     Object.assign(i, next);
     for (const k of Object.keys(i)) if (!(k in next)) delete i[k];
   }
