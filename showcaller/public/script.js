@@ -129,7 +129,9 @@ function splitEarly(lines, cues) {
   const out = [];
   const newIds = cues.map((c) => {
     // The line this cue comes straight after: one ending exactly where the cue sits.
-    const before = c.at > 0 && spoken.find((l) => l.end === c.at);
+    // Not across a scene change: a GO or recall between that line and this cue keeps the unmute where it is.
+    const crossesGo = cues.some((o) => o.id < c.id && o.at === c.at && o.actions.some((a) => a.type === 'recall'));
+    const before = c.at > 0 && !crossesGo && spoken.find((l) => l.end === c.at);
     const early = before ? c.actions.filter(isUnmute) : [];
     const parts = early.length && early.length < c.actions.length
       ? [{...c, actions: early}, {...c, actions: c.actions.filter((a) => !isUnmute(a))}]

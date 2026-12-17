@@ -210,3 +210,11 @@ test('a mixed cue after a line is split: unmutes early, the GO at the end', () =
   assert.equal(mid.cues[0].early, undefined);
   assert.equal(mid.cues[0].trigger, 2);
 });
+
+test('an early unmute does not jump back across a scene GO', () => {
+  const s = parseScript('@OFF = CH 9\nWENDY: Close your eyes and dream.\n(SONG)\n[SCENE 29]\n[UNMUTE OFF]\nPETER: Tinkerbelle, where are you?\n[MUTE OFF]\n');
+  const unmute = s.cues.find((c) => c.raw === 'UNMUTE OFF');
+  const peter = s.lines.find((l) => l.speaker === 'PETER');
+  assert.equal(unmute.early, undefined);
+  assert.ok(unmute.trigger >= peter.start - 1, `trigger ${unmute.trigger} should be at the end of the song, not back at Wendy`);
+});
