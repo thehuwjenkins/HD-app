@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync, createSign} from 'node:crypto';
 import {makeD1, makeR2, sampleState, seedLegacy, assets} from './fakes.js';
 import {loadState} from '../src/store.js';
-import {cardFee, jobTerms, paymentStatus} from '../public/app/stock.js';
+import {cardFee, jobTerms, paymentStatus, termsGaps} from '../public/app/stock.js';
 import worker from '../src/worker.js';
 
 const {publicKey, privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
@@ -65,6 +65,22 @@ test('contract wording fills in the job details, including 17hats-style tokens',
   assert.equal(jobTerms({terms: 'none'}, {termsHire: TERMS}), null);
   assert.equal(jobTerms({terms: 'install'}, {termsHire: TERMS}), null, 'no install wording, no contract');
   assert.equal(jobTerms({}, {}), null);
+});
+
+test('installation agreement: client block, private client, reference, signature line and gaps', () => {
+  const W = 'Client: [client name], [client company]\nAddress: [client address]\nReference: [invoice number]\nAgree on behalf of [client company].\n[FILL IN: your full name] and £[FILL IN]\nFor the Client: Name ________ Signature ________ Date ________';
+  const job = {id: 9, ref: 'HDE0009', title: 'Bar install', start: '2027-03-02', terms: 'install'};
+  const priv = jobTerms(job, {termsInstall: W}, {name: 'Sam Jones', address: '1 High St\nSwansea'}).text.split('\n');
+  assert.equal(priv[0], 'Client: Sam Jones', 'no dangling comma when there is no company');
+  assert.equal(priv[1], 'Address: 1 High St, Swansea');
+  assert.match(priv[2], /^Reference: \S+/, 'quote reference until there is an invoice');
+  assert.equal(priv[3], 'Agree on behalf of Sam Jones.');
+  assert.equal(priv[5], 'For the Client: Name Sam Jones Signature ________ Date ________');
+  const signed = jobTerms({...job, invoiceNo: 'INV-0101'}, {termsInstall: W}, {name: 'Sam Jones', company: 'Acme Ltd'}, {name: 'Sam J', at: '2027-01-10T10:00:00Z'}).text.split('\n');
+  assert.equal(signed[0], 'Client: Sam Jones, Acme Ltd');
+  assert.equal(signed[2], 'Reference: INV-0101');
+  assert.equal(signed[5], 'For the Client: Name Sam J Signature Signed electronically Date 10 January 2027');
+  assert.deepEqual(termsGaps(W), ['[FILL IN: your full name]', '[FILL IN]']);
 });
 
 test('the client signs the terms when accepting; a signed copy is kept and viewable', async () => {

@@ -250,8 +250,10 @@ export async function handleClientLink(req, env, url) {
     const name = String(form?.get('name') || '').trim().slice(0, 80);
     if (!name || form.get('agree') !== 'on') return page(render(state, job, ''), 400);
     let {job: next} = acceptedJob(state, job, name, 'client link');
-    const terms = jobTerms(job, state.company || {}, state.clients.find((x) => String(x.id) === String(job.clientId)) || {});
-    const termsAgreed = terms ? {kind: terms.kind, title: terms.title, text: terms.text, hash: await sha256(terms.text), name, at: new Date().toISOString(), ip: req.headers.get('cf-connecting-ip') || '', ua: String(req.headers.get('user-agent') || '').slice(0, 200)} : undefined;
+    const at = new Date().toISOString();
+    // Filled in from the accepted job (it now has its invoice number) and signed with the name they typed.
+    const terms = jobTerms(next, state.company || {}, state.clients.find((x) => String(x.id) === String(job.clientId)) || {}, {name, at});
+    const termsAgreed = terms ? {kind: terms.kind, title: terms.title, text: terms.text, hash: await sha256(terms.text), name, at, ip: req.headers.get('cf-connecting-ip') || '', ua: String(req.headers.get('user-agent') || '').slice(0, 200)} : undefined;
     if (termsAgreed) next = {...next, termsAgreed};
     try {
       const r = await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: next}], {reason: 'client accepted quote'});

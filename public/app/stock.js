@@ -545,20 +545,36 @@ export function withPayments(job,payments,opts={}){
 // ---------- Terms of hire ----------
 export const TERMS_KINDS={hire:'Terms of Hire',install:'Installation Agreement'};
 // The terms that apply to a job, with 17hats-style tokens filled in, e.g. [client name], [event date].
-export function jobTerms(job,company={},client={}){
+// signed = {name, at} when the client is signing: the client signature line then carries their name and the date.
+export function jobTerms(job,company={},client={},signed=null){
   const kind=job.terms==='none'?null:job.terms==='install'?'install':'hire';
   const raw=kind?String(company[kind==='install'?'termsInstall':'termsHire']||'').trim():'';
   if(!kind||!raw)return null;
   const day=s=>s?new Date(String(s).slice(0,10)+'T12:00:00Z').toLocaleDateString('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}):'';
-  const tokens={'client name':client.name||job.client||'','client company':client.company||'','company name':company.name||'HD Events','business name':company.name||'HD Events',
-    'project name':job.title||'','event name':job.title||'','event date':day(job.start),'event end date':day(job.end),'venue':job.venue||'','quote number':quoteRef(job),'invoice number':job.invoiceNo||''};
+  const name=client.name||job.client||'', start=day(job.start), end=day(job.end);
+  const tokens={'client name':name,'client company':client.company||name,'client address':String(client.address||'').replace(/\s*\n\s*/g,', '),'client email':client.email||'','client phone':client.phone||'',
+    'company name':company.name||'HD Events','business name':company.name||'HD Events',
+    'project name':job.title||'','event name':job.title||'','event date':start,'event end date':end||start,'event dates':end&&end!==start?start+' to '+end:start,'venue':job.venue||'',
+    'quote number':quoteRef(job),'invoice number':job.invoiceNo||quoteRef(job),'reference':job.invoiceNo||quoteRef(job),
+    'date signed':signed?day(signed.at):'','signed by':signed?signed.name:''};
   // 17hats writes some tokens as "[account] Company name" / "[project] Project name"; ours are "[client name]".
   const legacy={'[account] company name':tokens['company name'],'[project] project name':tokens['project name'],'[project] event date':tokens['event date'],'[project] venue':tokens['venue'],'[contact] name':tokens['client name'],'[client] name':tokens['client name'],'[contact] first name':String(tokens['client name']).split(' ')[0]};
   let text=raw;
+  // A private client has no company: "[client name], [client company]" becomes just their name.
+  if(!client.company)text=text.replace(/\s*[,(]\s*\[client company\]\)?/gi,'');
   for(const [k,v] of Object.entries(legacy))text=text.replace(new RegExp(k.replace(/[[\]]/g,'\\$&'),'gi'),()=>v);
   text=text.replace(/\[([a-z ]+)\]/gi,(m,k)=>{const v=tokens[k.trim().toLowerCase()];return v===undefined?m:v;});
+  // The client's signature line ("For the Client: Name ____ Signature ____ Date ____"): their name goes in
+  // straight away; once they sign online, "Signed electronically" and the date do too.
+  text=text.replace(/^(\s*(?:For the Client|Client signature|Signed for the Client|Hirer)\b.*)$/gim,line=>{
+    const fill=(label,v)=>{if(v)line=line.replace(new RegExp('('+label+'\\s*:?\\s*)_{3,}','i'),(m,l)=>l+v);};
+    fill('Name',signed?signed.name:name);fill('Signature',signed?'Signed electronically':'');fill('Date',signed?day(signed.at):'');
+    return line;
+  });
   return {kind,title:String(company[kind==='install'?'termsInstallTitle':'termsHireTitle']||'').trim()||TERMS_KINDS[kind],text};
 }
+// Places in contract wording still waiting for the owner's own details, e.g. "[FILL IN: your full name]".
+export function termsGaps(text){return String(text||'').match(/\[\s*fill in[^\]]*\]/gi)||[];}
 // Shared with the browser: the owner page loads this file as a module and uses the same checks.
 // Bank details for invoices, one per line. Uses the separate fields from Branding, or the older
 // single free-text box if that's all there is. Empty string when nothing is set.
@@ -573,4 +589,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
