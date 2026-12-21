@@ -1,0 +1,70 @@
+// Website enquiry form (www.hd-events.co.uk/contact). POST /q/enquiry is public, CORS for the website only.
+// Each enquiry becomes a client (matched by email) and an Enquiry-stage job in HQ, and the owner gets an email.
+import {loadState, applyChanges, Conflict} from './store.js';
+import {nextQuoteNo} from '../public/app/stock.js';
+import {notifyOwner} from './gmail.js';
+
+const ORIGINS = ['https://www.hd-events.co.uk', 'https://hd-events.co.uk'];
+const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}$/i;
+export const ENQUIRY_TYPES = ['Corporate / conference', 'Awards or gala dinner', 'Live music / entertainment', 'Festival / outdoor', 'Dry hire', 'Digital lectern', 'AV delivery', 'AV installation', 'PA repair', 'Other'];
+
+const cors = (req) => {
+  const o = req.headers.get('origin');
+  return ORIGINS.includes(o) ? {'access-control-allow-origin': o, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', vary: 'origin'} : {};
+};
+const out = (req, body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store', ...cors(req)}});
+const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max);
+const line = (v, max) => str(v, max).replace(/\s+/g, ' ');
+
+export async function handleEnquiry(req, env) {
+  if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(req)});
+  if (req.method !== 'POST') return out(req, {error: 'Not found'}, 404);
+  if (!ORIGINS.includes(req.headers.get('origin'))) return out(req, {error: 'Forbidden'}, 403);
+  if (Number(req.headers.get('content-length')) > 12000) return out(req, {error: 'Too much data'}, 413);
+  if (env.SIGNUP_LIMIT) {
+    const {success} = await env.SIGNUP_LIMIT.limit({key: 'enq:' + (req.headers.get('cf-connecting-ip') || 'unknown')});
+    if (!success) return out(req, {error: 'Too many enquiries from here. Please try again in a minute, or call us.'}, 429);
+  }
+  let b;
+  try { b = JSON.parse(await req.text()); } catch { return out(req, {error: 'Invalid form'}, 400); }
+  if (b.website) return out(req, {ok: true}); // honeypot: bots fill it, people never see it
+  const f = {
+    name: line(b.name, 80), email: line(b.email, 254).toLowerCase(), phone: line(b.phone, 30), company: line(b.company, 120),
+    type: ENQUIRY_TYPES.includes(b.type) ? b.type : 'Other', date: /^\d{4}-\d\d-\d\d$/.test(b.date) ? b.date : '',
+    venue: line(b.venue, 160), guests: line(b.guests, 20), message: str(b.message, 3000), page: line(b.page, 200),
+  };
+  if (!f.name || !EMAIL.test(f.email)) return out(req, {error: 'Please give your name and a valid email address.'}, 422);
+  if (!f.message && !f.date) return out(req, {error: 'Please tell us the date or a little about your event.'}, 422);
+
+  const notes = ['Website enquiry ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+    'Type: ' + f.type, f.guests && 'Guests: ' + f.guests, f.phone && 'Phone: ' + f.phone, f.page && 'Sent from: ' + f.page, '', f.message].filter((x) => x !== false && x != null).join('\n').trim();
+  let job;
+  for (let attempt = 0; attempt < 2; attempt++) {
+    const {state, versions} = await loadState(env);
+    const changes = [];
+    let client = state.clients.find((c) => String(c.email || '').toLowerCase() === f.email);
+    if (!client) {
+      client = {id: Date.now() + Math.floor(Math.random() * 10000), name: f.name, company: f.company, email: f.email, phone: f.phone, address: ''};
+      changes.push({collection: 'clients', id: client.id, op: 'put', version: 0, data: client});
+    }
+    const id = Date.now() + 10000 + Math.floor(Math.random() * 10000);
+    job = {id, title: (f.company || f.name) + ' · ' + f.type, clientId: client.id, client: client.name, venue: f.venue,
+      ...(f.date ? {start: f.date + 'T09:00', end: f.date + 'T23:00'} : {}), stage: 'enquiry', booking: 'Draft', kit: [], notes,
+      quoteNo: nextQuoteNo(state.jobs), source: 'website', createdAt: new Date().toISOString()};
+    changes.push({collection: 'jobs', id, op: 'put', version: 0, data: job});
+    try { await applyChanges(env, 'website enquiry: ' + f.email, changes, {reason: 'website enquiry'}); break; }
+    catch (err) { if (err instanceof Conflict && attempt === 0) continue; throw err; }
+  }
+  const text = `New enquiry from the website.
+
+Name: ${f.name}${f.company ? '\nCompany: ' + f.company : ''}
+Email: ${f.email}${f.phone ? '\nPhone: ' + f.phone : ''}
+Type: ${f.type}${f.date ? '\nDate: ' + f.date : ''}${f.venue ? '\nVenue: ' + f.venue : ''}${f.guests ? '\nGuests: ' + f.guests : ''}
+
+${f.message || '(no message)'}
+
+It's in HQ as an Enquiry: https://hq.hd-events.co.uk/#jobs
+Reply to ${f.email} to get back to them.`;
+  await notifyOwner(env, 'Website enquiry: ' + f.name + (f.date ? ' · ' + f.date : ''), text);
+  return out(req, {ok: true});
+}

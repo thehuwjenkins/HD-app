@@ -12,6 +12,7 @@ import {handleClientLink} from './clientlink.js';
 import {stripeReady,checkPendingPayments} from './payments.js';
 import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
+import {handleEnquiry} from './enquiries.js';
 import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
 import {sendMail,syncReplies,mailSummary,jobMail,jobThread,googleTest} from './gmail.js';
 import {viewSummary,jobViews} from './tracking.js';
@@ -249,6 +250,7 @@ async fetch(req,env){
   const path0=new URL(req.url).pathname;
   if(path0==='/q/logo.png'){const r=bundled('/logo-print.png');r.headers.set('cache-control','public, max-age=86400');return r;}
   // The website's Events page: events published from HQ, and their posters.
+  if(path0==='/q/enquiry')return handleEnquiry(req,env);
   if(path0==='/q/signup')return handleSignup(req,env);
   if(path0==='/q/signup-count')return signupCount(req,env,new URL(req.url));
   if(path0==='/q/events.json'||path0.startsWith('/q/poster/'))return handlePublicEvents(req,env,new URL(req.url));
