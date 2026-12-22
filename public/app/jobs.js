@@ -68,6 +68,7 @@ function jobEditor() {
     <label><span class="muted">Job name</span><input class="field" name="title" required oninvalid="this.closest('details').open=true" value="${esc(j.title || "")}" placeholder="e.g. Brangwyn Hall awards"></label>
     <label><span class="muted">Client</span><select class="field" name="clientId" onchange="applyClientDefaults(this.value)">${clientOptions(j.clientId)}</select><button type="button" class="btn small secondary" style="margin-top:6px" onclick="quickClient()">+ Create client</button></label>
     <label><span class="muted">Venue / address</span><input class="field" name="venue" value="${esc(j.venue || "")}"></label>
+    <label><span class="muted">Project</span><select class="field" name="projectId">${projectOptions(j.projectId)}</select></label>
     <label><span class="muted">Collect / prep from</span><input class="field" type="datetime-local" name="start" value="${esc(inputTime(j.start, false))}"></label>
     <label><span class="muted">Return by</span><input class="field" type="datetime-local" name="end" value="${esc(inputTime(j.end, true))}"></label>
     <label><span class="muted">Stage</span><select class="field" name="stage">${STAGES.map((v) => `<option value="${v}" ${v === stageOf(j) ? "selected" : ""}>${STAGE_LABELS[v]}</option>`).join("")}</select><span class="hint">Booked and Out on hire reserve the kit.</span></label>
@@ -135,7 +136,7 @@ function previewQuote() {
 // ---------- Equipment browser: a pop-up over the quote; it closes once something is added ----------
 function jobDetailsSummary(j) {
   const c = db.clients.find((x) => String(x.id) === String(j.clientId));
-  return [j.title, c?.name || j.client, j.start ? fmtRange(j) : "", j.venue].filter(Boolean).join(" · ") || "Name, client, dates and venue";
+  return [j.title, c?.name || j.client, j.start ? fmtRange(j) : "", j.venue, j.projectId && projectOf(j.projectId) ? "Project: " + projectOf(j.projectId).name : ""].filter(Boolean).join(" · ") || "Name, client, dates and venue";
 }
 function openKitBrowser() {
   const m = $("kitModal");
@@ -417,7 +418,7 @@ function jobList() {
     .map((j) => {
       const issues = jobShortages(j);
       const items = (j.kit || []).reduce((n, k) => n + Number(k.qty), 0);
-      return `<div class="jobcard job-boxed" data-stage="${stageOf(j)}"><div class="head job-head"><div><a href="#" class="job-title" onclick="editJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="job-sub">${j.quoteNo ? esc(j.quoteNo) + " · " : ""}${esc(j.client || "No client")} · ${esc(fmtRange(j))}</div></div>${stageTag(j)}</div>${j.acceptedAt ? `<div class="accepted-line">Accepted ${j.acceptedVia === "client link" ? "online by " + esc(j.acceptedBy) : ""} on ${esc(fmtDay(j.acceptedAt.slice(0, 10), { day: "numeric", month: "short" }))}${j.invoiceNo ? " · Invoice " + esc(j.invoiceNo) + (me.money ? ` · <a href="#" onclick="openPayments(${j.id});return false">${esc(payStatus(j).status === "Paid" ? "Paid" : payStatus(j).status + (j.invoiceSentAt ? "" : " (invoice not sent)"))} · payments</a>` : j.paidAt ? " paid" : j.invoiceSentAt ? " sent, awaiting payment" : " not sent yet") : ""}${typeof openedLine === "function" ? openedLine(j, j.invoiceNo ? "invoice" : "quote") : ""}${j.autoEmail ? (j.autoEmail.ok ? ` · <span class="opened-yes">✉ Thank-you and invoice emailed automatically</span>` : ` · <span class="opened-no">⚠ Automatic email not sent: ${esc(j.autoEmail.error)}</span>`) : ""}${j.needsBooking && stageOf(j) === "quote" ? `<br><span class="opened-no">⚠ Not booked yet: ${esc(j.needsBooking)}</span>` : ""}</div>` : j.quoteSentAt && stageOf(j) === "quote" ? `<div class="accepted-line muted">Quote sent ${esc(fmtDay(j.quoteSentAt.slice(0, 10), { day: "numeric", month: "short" }))}${typeof openedLine === "function" ? openedLine(j, "quote") : ""}${j.quoteToken ? ` · <a href="${esc(clientLink(j))}?preview=1" target="_blank" rel="noopener">client's quote page</a>` : ""}</div>` : ""}${jobTimeline(j)}${(() => { const inv = db.crewInvites.filter((i) => String(i.jobId) === String(j.id)); if (!inv.length) return ""; const st = (i) => (i.status === "Accepted" ? "accepted" : i.status === "Declined" ? "declined" : i.status === "Invited" ? "invited" : "not sent"); return `<div class="crew-line">Crew: ${inv.map((i) => `<span class="crew-${st(i).replace(" ", "-")}">${esc(db.staff.find((m) => String(m.id) === String(i.staffId))?.name || "?")} (${st(i)})</span>`).join(", ")}</div>`; })()}${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar" style="margin:6px 0 0">${reportsBadge(j)}</div>` : ""}<p class="muted">${(j.kit || []).length} equipment types · ${items} items · ${money(jobValue(j))}${issues.length ? ` · <a href="#" class="tag warning" title="Record where the missing kit is coming from" onclick="sortShortage(${j.id});return false">⚠ Short: ${issues.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")} · sort it</a>` : ""}${bookingTag(j) ? " · " + bookingTag(j) : ""}${isLate(j) ? ` · <span class="tag danger-tag">Late return</span>` : ""}${(() => { const l = loadCheck(j, db.inventory, vehicleList()); return l.over ? ` · <span class="tag warning">Overloaded: ${kg(l.kg)} of ${kg(l.payload)}</span>` : l.kg ? ` · ${kg(l.kg)}` : ""; })()}</p><div class="jobactions">${jobActionsMenu(j)}<button class="btn small secondary" onclick="openJobEmail(${j.id})">✉ Email${jobMailCount(j) ? " (" + jobMailCount(j) + ")" : ""}</button></div></div>`;
+      return `<div class="jobcard job-boxed" data-stage="${stageOf(j)}"><div class="head job-head"><div><a href="#" class="job-title" onclick="editJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="job-sub">${j.invoiceOnly ? `<span class="tag">Invoice only</span> ${esc(j.invoiceNo)} · ` : j.quoteNo ? esc(j.quoteNo) + " · " : ""}${esc(j.client || "No client")} · ${esc(fmtRange(j))}${j.projectId && projectOf(j.projectId) ? ` · <a href="#" onclick="openProject(${j.projectId});return false">${esc(projectOf(j.projectId).name)}</a>` : ""}</div></div>${stageTag(j)}</div>${j.acceptedAt ? `<div class="accepted-line">Accepted ${j.acceptedVia === "client link" ? "online by " + esc(j.acceptedBy) : ""} on ${esc(fmtDay(j.acceptedAt.slice(0, 10), { day: "numeric", month: "short" }))}${j.invoiceNo ? " · Invoice " + esc(j.invoiceNo) + (me.money ? ` · <a href="#" onclick="openPayments(${j.id});return false">${esc(payStatus(j).status === "Paid" ? "Paid" : payStatus(j).status + (j.invoiceSentAt ? "" : " (invoice not sent)"))} · payments</a>` : j.paidAt ? " paid" : j.invoiceSentAt ? " sent, awaiting payment" : " not sent yet") : ""}${typeof openedLine === "function" ? openedLine(j, j.invoiceNo ? "invoice" : "quote") : ""}${j.autoEmail ? (j.autoEmail.ok ? ` · <span class="opened-yes">✉ Thank-you and invoice emailed automatically</span>` : ` · <span class="opened-no">⚠ Automatic email not sent: ${esc(j.autoEmail.error)}</span>`) : ""}${j.needsBooking && stageOf(j) === "quote" ? `<br><span class="opened-no">⚠ Not booked yet: ${esc(j.needsBooking)}</span>` : ""}</div>` : j.quoteSentAt && stageOf(j) === "quote" ? `<div class="accepted-line muted">Quote sent ${esc(fmtDay(j.quoteSentAt.slice(0, 10), { day: "numeric", month: "short" }))}${typeof openedLine === "function" ? openedLine(j, "quote") : ""}${j.quoteToken ? ` · <a href="${esc(clientLink(j))}?preview=1" target="_blank" rel="noopener">client's quote page</a>` : ""}</div>` : ""}${jobTimeline(j)}${(() => { const inv = db.crewInvites.filter((i) => String(i.jobId) === String(j.id)); if (!inv.length) return ""; const st = (i) => (i.status === "Accepted" ? "accepted" : i.status === "Declined" ? "declined" : i.status === "Invited" ? "invited" : "not sent"); return `<div class="crew-line">Crew: ${inv.map((i) => `<span class="crew-${st(i).replace(" ", "-")}">${esc(db.staff.find((m) => String(m.id) === String(i.staffId))?.name || "?")} (${st(i)})</span>`).join(", ")}</div>`; })()}${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar" style="margin:6px 0 0">${reportsBadge(j)}</div>` : ""}<p class="muted">${(j.kit || []).length} equipment types · ${items} items · ${money(jobValue(j))}${issues.length ? ` · <a href="#" class="tag warning" title="Record where the missing kit is coming from" onclick="sortShortage(${j.id});return false">⚠ Short: ${issues.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")} · sort it</a>` : ""}${bookingTag(j) ? " · " + bookingTag(j) : ""}${isLate(j) ? ` · <span class="tag danger-tag">Late return</span>` : ""}${(() => { const l = loadCheck(j, db.inventory, vehicleList()); return l.over ? ` · <span class="tag warning">Overloaded: ${kg(l.kg)} of ${kg(l.payload)}</span>` : l.kg ? ` · ${kg(l.kg)}` : ""; })()}</p><div class="jobactions">${jobActionsMenu(j)}<button class="btn small secondary" onclick="openJobEmail(${j.id})">✉ Email${jobMailCount(j) ? " (" + jobMailCount(j) + ")" : ""}</button></div></div>`;
     })
     .join("");
 }
@@ -457,6 +458,7 @@ function cancelEdit() {
   jobFromTemplate = null;
   draftKit = [];
   jobEditorOpen = false;
+  if (returnToProject()) return;
   render();
   window.scrollTo(0, 0);
 }
@@ -486,6 +488,7 @@ function saveJob(e) {
     discountPct: Math.min(100, Math.max(0, Number(d.discountPct) || 0)),
     depositPct: Math.min(100, Math.max(0, Number(d.depositPct) || 0)),
     client: clientName(d.clientId),
+    projectId: d.projectId ? Number(d.projectId) : undefined,
     kit: draftKit.map((k) => ({
       ...k,
       qty: Number(k.qty),
@@ -518,7 +521,7 @@ function saveJob(e) {
   jobFromTemplate = null;
   draftKit = [];
   save();
-  render();
+  if (!returnToProject()) render();
 }
 // Keep a job's event plan in step: if the plan still matched the job's old name, dates or venue, it
 // follows the change (and its checklist deadlines move with the event date).

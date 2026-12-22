@@ -94,7 +94,7 @@ const pages = {
   Staff: ["Crew and freelancers.", () => staff()],
   "Crew Portal": ["Preview what each crew member sees.", () => crewPortal()],
   CRM: ["Customer records, linked jobs and quotes.", () => crm()],
-  Projects: ["Business and event development projects.", () => projects()],
+  Projects: ["Group a piece of work: its client, jobs, event plans and invoices, including invoices without a job.", () => projects()],
   Branding: ["Company details and logo for quotes and job sheets.", () => branding()],
   "People & access": ["Who can sign in, and which parts of HQ each person can use.", () => peopleAccess()],
 };

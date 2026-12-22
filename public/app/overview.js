@@ -156,22 +156,6 @@ function workday() {
     )
   );
 }
-function projects() {
-  return panel(
-    "Projects",
-    form(
-      [
-        { name: "name", label: "Project name" },
-        { name: "note", label: "Description" },
-      ],
-      "addProject",
-      "Add project",
-    ) +
-      (db.projects
-        .map((p) => row(`<b>${esc(p.name)}</b><div class="muted">${esc(p.note)}</div>`, `<span class="tag success">${esc(p.status)}</span>`))
-        .join("") || '<p class="empty">No projects yet.</p>'),
-  );
-}
 function addTask(e) {
   e.preventDefault();
   const d = data(e);
@@ -183,12 +167,6 @@ function addTask(e) {
 function toggleTask(id) {
   let t = db.tasks.find((t) => t.id === id);
   t.done = !t.done;
-  save();
-  render();
-}
-function addProject(e) {
-  e.preventDefault();
-  db.projects.push({ id: uid(), ...data(e), status: "Active" });
   save();
   render();
 }

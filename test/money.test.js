@@ -99,3 +99,14 @@ test('detailed quote: a package is its own heading at its package price, with no
   const cheap = quoteItemLines({kit: job.kit.map((k) => k.package ? {...k, price: k.item === 'PS10' ? 50 : 0} : k)}, inventory)[0];
   assert.equal(cheap.total, 100); assert.equal(cheap.saving, 60);
 });
+
+test('a stand-alone invoice in a project: valid without stock, itemised total, no shortages', async () => {
+  const {validate, shortages} = await import('../public/app/stock.js');
+  const inv = {id: 5, title: 'Panto week 1', projectId: 3, invoiceOnly: true, stage: 'invoiced', booking: 'Returned', terms: 'none', start: '2027-12-10T09:00', end: '2027-12-10T17:00',
+    invoiceNo: 'HD-1001', acceptedAt: '2027-12-01T10:00:00Z', quoteStyle: 'itemised',
+    kit: [{item: 'Sound engineer, 3 shows', qty: 3, price: 300, category: 'Services', external: true}, {item: 'Batteries', qty: 1, price: 25, category: 'Services', external: true}]};
+  const state = {jobs: [inv], inventory: [], staff: [], clients: [], tasks: [], projects: [{id: 3, name: 'Panto', status: 'Active'}], packages: [], crewInvites: [], crossHires: [], quotes: [], jobTemplates: []};
+  assert.doesNotThrow(() => validate(state));
+  assert.equal(quoteSummary(inv).gross, 925);
+  assert.deepEqual(shortages(inv, state), []);
+});

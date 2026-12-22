@@ -8,7 +8,7 @@ function crewFor(job) {
   return db.staff.filter((m) => ids.has(String(m.id)));
 }
 function calJobs() {
-  return db.jobs.filter((j) => jobDays(j) && (!calCrew || crewFor(j).some((m) => String(m.id) === calCrew)));
+  return db.jobs.filter((j) => !j.invoiceOnly && jobDays(j) && (!calCrew || crewFor(j).some((m) => String(m.id) === calCrew)));
 }
 function calendar() {
   const first = calMonth + "-01";
@@ -59,7 +59,7 @@ function calDayPanel(d, list) {
     : '<p class="empty">Nothing booked on this day.</p>';
   // Kit: reserved (booked / out) and pending (enquiry / quote) quantities against what is owned.
   const kit = new Map();
-  for (const j of db.jobs.filter((j) => overlaps(j, d, d))) {
+  for (const j of db.jobs.filter((j) => !j.invoiceOnly && overlaps(j, d, d))) {
     const b = STAGE_BOOKING[stageOf(j)];
     if (b === "Returned") continue;
     for (const line of j.kit || []) {
