@@ -65,6 +65,6 @@ ${f.message || '(no message)'}
 
 It's in HQ as an Enquiry: https://hq.hd-events.co.uk/#jobs
 Reply to ${f.email} to get back to them.`;
-  await notifyOwner(env, 'Website enquiry: ' + f.name + (f.date ? ' · ' + f.date : ''), text);
+  await notifyOwner(env, 'Website enquiry: ' + f.name + (f.date ? ' · ' + f.date : ''), text, {alsoOwner: true});
   return out(req, {ok: true});
 }

@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {makeD1} from './fakes.js';
 import {isBot, device, recordView, viewSummary} from '../src/tracking.js';
-import {buildMime, parseRecipients, sendMail, syncReplies, mailSummary} from '../src/gmail.js';
+import {SCOPES} from '../src/google.js';
+import {buildMime, parseRecipients, sendMail, syncReplies, mailSummary, notifyOwner} from '../src/gmail.js';
 import {eventFor} from '../src/calendar.js';
 
 const IPHONE = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 Mobile/15E148 Safari/604.1';
@@ -168,4 +169,19 @@ test('email tab: a job\'s whole conversation is read from Gmail in full, quoted 
     assert.equal(off.live, false);
     assert.equal(off.messages[0].short, true);
   } finally { globalThis.fetch = real; }
+});
+
+test('website enquiry alerts also go to the owner when HQ sends from another mailbox', async () => {
+  const all = Object.values(SCOPES).join(' ');
+  const env = await connectedEnv(all);
+  const {sent} = fakeGoogle({scopes: all});
+  const to = (i) => /^To: (.*)$/m.exec(Buffer.from(sent[i].raw, 'base64url').toString())[1].trim();
+  env.OWNER_EMAIL = 'boss@example.com';
+  assert.equal(await notifyOwner(env, 'Website enquiry', 'Hi', {alsoOwner: true}), true);
+  assert.equal(to(0), OWNER + ', boss@example.com');
+  await notifyOwner(env, 'Quote opened', 'Hi');
+  assert.equal(to(1), OWNER);
+  env.OWNER_EMAIL = OWNER;
+  await notifyOwner(env, 'Website enquiry', 'Hi', {alsoOwner: true});
+  assert.equal(to(2), OWNER);
 });

@@ -82,11 +82,13 @@ export async function senderFor(token, g, from) {
 }
 
 // A short note to the owner (quote opened, payment in). Quietly skipped when Gmail sending isn't connected.
-export async function notifyOwner(env, subject, text) {
+// `alsoOwner` copies in OWNER_EMAIL when HQ is connected to a different mailbox (e.g. hello@).
+export async function notifyOwner(env, subject, text, {alsoOwner = false} = {}) {
   try {
     const {g} = await accessToken(env);
     if (!hasScope(g, 'send') || !g.account) return false;
-    await sendMail(env, {to: g.account, subject, text, kind: 'alert', fromName: 'HD Events HQ', by: 'HQ'});
+    const own = alsoOwner && env.OWNER_EMAIL && env.OWNER_EMAIL.toLowerCase() !== g.account.toLowerCase() ? ', ' + env.OWNER_EMAIL : '';
+    await sendMail(env, {to: g.account + own, subject, text, kind: 'alert', fromName: 'HD Events HQ', by: 'HQ'});
     return true;
   } catch { return false; }
 }
