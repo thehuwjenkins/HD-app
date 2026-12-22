@@ -47,14 +47,37 @@ function drivePanel() {
       : d.connected
         ? `${d.needsReconnect ? `<div class="load-warn"><b>Reconnect to switch on Gmail and Calendar.</b> HQ can then send quotes, invoices and reminders from ${esc((db.company || {}).sendFrom || d.account || "your account")}, file the client's replies on each job, and put booked jobs on your Google Calendar with the crew invited. <a class="btn small" href="/api/google/connect${(db.company || {}).sendFrom ? "?hint=" + encodeURIComponent(db.company.sendFrom) : ""}">Reconnect Google</a></div>` : ""}
            ${d.account ? `<p class="hint">Emails from HQ are sent from <b>${esc((db.company || {}).sendFrom || d.account)}</b>${(db.company || {}).sendFrom && (db.company || {}).sendFrom.toLowerCase() !== d.account.toLowerCase() ? `, through ${esc(d.account)}'s Gmail. That needs ${esc(db.company.sendFrom)} set up in ${esc(d.account)}'s Gmail under Settings → Accounts → "Send mail as" (or reconnect signed in as ${esc(db.company.sendFrom)})` : ""}. Change it under Company details above.</p>` : ""}
-           <p>${["Drive", d.gmailSend && "Sending email", d.gmailRead && "Replies", d.calendar && "Calendar"].filter(Boolean).map((x) => `<span class="tag success">${x}</span>`).join(" ")}</p>
+           <p>${["Drive", d.gmailSend && "Sending email", d.gmailRead && "Replies", d.calendar && "Calendar", d.searchConsole && "Search Console"].filter(Boolean).map((x) => `<span class="tag success">${x}</span>`).join(" ")}</p>
            ${d.calendar ? '<p class="hint">Booked jobs go on your Google Calendar within 10 minutes, and crew who accepted the job are invited (they get an email from Google, and an update if times change).</p><div class="toolbar"><button class="btn small secondary" onclick="syncCalendarNow(this)">Update calendar now</button></div>' : ""}
+           ${sitemapLine(d)}
            <p><span class="tag success">Connected</span> ${d.account ? "as <b>" + esc(d.account) + "</b>" : ""}${d.connectedAt ? ' <span class="muted">since ' + esc(hqWhen(d.connectedAt)) + "</span>" : ""}</p>
            <p class="hint">Each event gets a folder in <b>My Drive › HD Events HQ › year › event</b>. Use <b>Save to Drive</b> on an event plan or a job. The app can only see files it created, not the rest of your Drive.</p>
            <div class="toolbar">${d.rootLink ? `<a class="btn small secondary" href="${esc(d.rootLink)}" target="_blank" rel="noopener">Open HD Events HQ folder</a>` : ""}<button class="btn small" onclick="testGoogle(this)">Test Google connection</button><button class="btn small danger" onclick="disconnectDrive()">Disconnect</button></div><div id="googleTest"></div>`
         : `<p class="hint">Connect your Google Drive so each event gets its own folder with its safety documents (as Google Docs), checklist and suppliers (as Google Sheets), certificates, posters and job paperwork. The app can only see files it creates.</p>
            <a class="btn" href="/api/google/connect${(db.company || {}).sendFrom ? "?hint=" + encodeURIComponent(db.company.sendFrom) : ""}">Connect Google Drive</a>`;
   return panel("Google Workspace", body);
+}
+// The website's sitemap: HQ sends it to Google Search Console whenever it changes.
+function sitemapLine(d) {
+  const hint = (db.company || {}).sendFrom || d.account;
+  if (!d.searchConsole)
+    return `<div class="load-warn"><b>Let HQ tell Google when your website changes.</b> Reconnect and tick the Search Console box. HQ then sends Google your sitemap by itself each time a page is added. <a class="btn small" href="/api/google/connect${hint ? "?hint=" + encodeURIComponent(hint) : ""}">Reconnect Google</a></div>`;
+  const s = d.sitemap;
+  return `<p class="hint">Website sitemap: ${s?.at ? `sent to Google ${esc(hqWhen(s.at))} (${Number(s.pages)} pages)` : "not sent yet"}. HQ checks every 10 minutes and sends it again when it changes.</p>
+    ${s?.error ? `<p class="load-warn">Last try failed: ${esc(s.error)}${/disabled|has not been used/i.test(s.error) ? " <b>Fix:</b> in console.cloud.google.com, pick the HD Events HQ project, open APIs &amp; Services → Library, search for <b>Google Search Console API</b> and click <b>Enable</b>." : ""}</p>` : ""}
+    <div class="toolbar"><button class="btn small secondary" onclick="sendSitemap(this)">Send sitemap now</button></div>`;
+}
+async function sendSitemap(btn) {
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/google/sitemap", { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
+    if (r.ok) toast("Sitemap sent to Google");
+    else alert("Could not send the sitemap: " + (await r.text()));
+  } catch {
+    alert("Could not send the sitemap. Check your connection and try again.");
+  }
+  await loadDrive();
+  render();
 }
 async function testGoogle(btn) {
   const out = $("googleTest");

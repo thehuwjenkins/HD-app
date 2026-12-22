@@ -14,6 +14,7 @@ import {handlePublicEvents} from './publicevents.js';
 import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signups.js';
 import {handleEnquiry} from './enquiries.js';
 import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
+import {submitSitemap,sitemapStatus} from './searchconsole.js';
 import {sendMail,syncReplies,mailSummary,jobMail,jobThread,googleTest} from './gmail.js';
 import {viewSummary,jobViews} from './tracking.js';
 import {syncCalendar} from './calendar.js';
@@ -111,12 +112,16 @@ async function api(req,env,url,email,owner){
     if(method==='GET'&&path==='/api/google/callback'&&owner)return finishConnect(req,env,url,email);
     if(method==='GET'&&path==='/api/google/status'){
       const ref=url.searchParams.get('ref')||'';
-      return json({...await googleStatus(env),folderLink:DRIVE_REF.test(ref)?await eventFolderLink(env,ref):''});
+      return json({...await googleStatus(env),sitemap:owner?await sitemapStatus(env):undefined,folderLink:DRIVE_REF.test(ref)?await eventFolderLink(env,ref):''});
     }
     if(method==='POST'&&path==='/api/google/test'){
       const denied=writeCheck(req,url,owner);if(denied)return denied;
       const {state}=await loadState(env);
       return json({results:await googleTest(env,state.company?.sendFrom||'')});
+    }
+    if(method==='POST'&&path==='/api/google/sitemap'){
+      const denied=writeCheck(req,url,owner);if(denied)return denied;
+      return json(await submitSitemap(env,{force:true}));
     }
     if(method==='POST'&&path==='/api/google/disconnect'){
       const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -291,10 +296,11 @@ async fetch(req,env){
 },
 // Daily backup, set by the cron trigger in wrangler.toml; then the off-site copy in Google Drive.
 async scheduled(event,env,ctx){
-  // Every 10 minutes: replies on HQ's email threads, and booked jobs onto Google Calendar.
+  // Every 10 minutes: replies on HQ's email threads, and booked jobs onto Google Calendar, and the website's sitemap to Google if it changed.
   if(event.cron&&event.cron!=='17 2 * * *'){
     ctx.waitUntil(syncReplies(env).catch(e=>console.error('mail sync:',e?.message)));
     ctx.waitUntil(syncCalendar(env).catch(e=>console.error('calendar sync:',e?.message)));
+    ctx.waitUntil(submitSitemap(env).catch(e=>console.error('sitemap:',e?.message)));
     return;
   }
   ctx.waitUntil(runBackup(env,{kind:'daily',now:new Date(event.scheduledTime)}).then(r=>r.ok&&copyOffsite(env,{now:new Date(event.scheduledTime)})).catch(()=>{}));

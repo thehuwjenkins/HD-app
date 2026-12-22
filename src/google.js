@@ -8,9 +8,10 @@
 import {FILE_PATH} from './files.js';
 
 // drive.file: only files HQ made · gmail.send + gmail.readonly: send from the owner's address and pick up replies
-// to those emails · calendar.events: booked jobs on the owner's calendar, with crew invited.
-export const SCOPES = {drive: 'https://www.googleapis.com/auth/drive.file', send: 'https://www.googleapis.com/auth/gmail.send', read: 'https://www.googleapis.com/auth/gmail.readonly', calendar: 'https://www.googleapis.com/auth/calendar.events'};
-const SCOPE = [SCOPES.drive, SCOPES.send, SCOPES.read, SCOPES.calendar, 'openid', 'email'].join(' ');
+// to those emails · calendar.events: booked jobs on the owner's calendar, with crew invited
+// · webmasters: send the website's sitemap to Search Console (searchconsole.js).
+export const SCOPES = {drive: 'https://www.googleapis.com/auth/drive.file', send: 'https://www.googleapis.com/auth/gmail.send', read: 'https://www.googleapis.com/auth/gmail.readonly', calendar: 'https://www.googleapis.com/auth/calendar.events', search: 'https://www.googleapis.com/auth/webmasters'};
+const SCOPE = [SCOPES.drive, SCOPES.send, SCOPES.read, SCOPES.calendar, SCOPES.search, 'openid', 'email'].join(' ');
 const ROOT_NAME = 'HD Events HQ';
 const FOLDER = 'application/vnd.google-apps.folder';
 const AS = {doc: 'application/vnd.google-apps.document', sheet: 'application/vnd.google-apps.spreadsheet'};
@@ -85,7 +86,7 @@ export async function googleStatus(env) {
   const g = await getRow(env, 'google');
   const has = (k) => !!g?.refresh && String(g?.scopes || SCOPES.drive).split(' ').includes(SCOPES[k]);
   return {configured: true, connected: !!g?.refresh, account: g?.account || '', connectedAt: g?.connectedAt || '', rootLink: g?.root ? folderLink(g.root) : '',
-    gmailSend: has('send'), gmailRead: has('read'), calendar: has('calendar'), needsReconnect: !!g?.refresh && !(has('send') && has('read') && has('calendar'))};
+    gmailSend: has('send'), gmailRead: has('read'), calendar: has('calendar'), searchConsole: has('search'), needsReconnect: !!g?.refresh && !(has('send') && has('read') && has('calendar'))};
 }
 export async function disconnect(env) {
   const g = await getRow(env, 'google');
