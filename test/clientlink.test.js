@@ -128,3 +128,10 @@ test('quotes expire after 30 days', async () => {
   await accept(env, {name: 'Late', agree: 'on'});
   assert.equal((await loadState(env)).state.jobs[0].acceptedAt, undefined);
 });
+
+test('the note to the client shows on the quote, safely; internal notes never do', async () => {
+  const env = await setup({clientNote: 'Need <crew> too?\nJust let us know.', notes: 'INTERNAL ONLY'});
+  const html = await (await get(env, '/q/' + TOK)).text();
+  assert.match(html, /Need &lt;crew&gt; too\?\nJust let us know\./);
+  assert.doesNotMatch(html, /INTERNAL ONLY/);
+});

@@ -190,6 +190,7 @@ function printQuote(id, draft) {
     info = db.company || {};
   const body = `<div class="grid"><div><h3>Prepared for</h3>${billTo(j)}</div><div><h3>Event</h3>${esc(j.title)}<br>${esc(j.venue || "")}<br>${esc(fmtRange(j))}</div></div>
     <h2>Quotation</h2>${billingTable(j)}
+    ${j.clientNote ? `<div class="note">${esc(j.clientNote)}</div>` : ""}
     <div class="note">${info.vatNumber ? "Prices include VAT at 20% where shown." : "We are not currently VAT registered, so no VAT is charged. If we become VAT registered before your event, VAT at the standard rate will be added to any amount invoiced after our registration date."} This quotation is valid for 30 days. Equipment is reserved only once the booking is confirmed.${info.paymentTerms ? "\n\nPayment terms: " + esc(info.paymentTerms) : ""}</div>`;
   return printDocument(draft ? "Quotation (preview)" : "Quotation", j.quoteNo || (j.id > 0 ? quoteRef(j) : nextQuoteNo(db.jobs)), body, { lead: j.title });
 }

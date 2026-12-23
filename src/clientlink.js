@@ -126,6 +126,7 @@ Please use ${e(job.invoiceNo)} as the payment reference.${co.paymentTerms ? '\n'
     <div class="title">${e(job.title)}</div>
     <div class="grid"><div><h3>${isInvoice ? 'Bill to' : 'Prepared for'}</h3>${billTo}</div><div><h3>Event</h3>${e(dateRange(job))}${job.venue ? '<br>' + e(job.venue) : ''}</div></div>
     <table><thead><tr><th>Description</th><th>Quantity</th><th class="num">Rate</th><th class="num">Total</th></tr></thead><tbody>${rows || '<tr><td colspan="4">Details to follow.</td></tr>'}</tbody></table>${totals}
+    ${!isInvoice && job.clientNote ? `<div class="note">${e(job.clientNote)}</div>` : ''}
     ${isInvoice ? '' : `<div class="note">${co.vatNumber ? 'Prices include VAT at 20% where shown. ' : NOT_VAT_NOTE + ' '}This quotation is valid for ${QUOTE_DAYS} days. Equipment is reserved once the booking is confirmed.${co.paymentTerms ? '\n\nPayment terms: ' + e(co.paymentTerms) : ''}</div>`}
     ${after}
     <div class="actions"><button class="plain" type="button" onclick="print()">Print / save as PDF</button></div>`);

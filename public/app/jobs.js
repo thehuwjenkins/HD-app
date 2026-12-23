@@ -75,7 +75,8 @@ function jobEditor() {
     <label><span class="muted">Contract the client signs</span><select class="field" name="terms">${[["hire", "Terms of Hire"], ["install", "Installation Agreement"], ["none", "No contract"]].map(([v, l]) => `<option value="${v}" ${v === (j.terms || "hire") ? "selected" : ""}>${l}</option>`).join("")}</select>${j.termsAgreed ? `<span class="hint">Signed by ${esc(j.termsAgreed.name)} · <a href="/q/${esc(j.quoteToken)}/terms" target="_blank" rel="noopener">view</a></span>` : ""}</label>
     <label><span class="muted">Lead crew member</span><select class="field" name="staffId"><option value="">Select staff</option>${db.staff.map((m) => `<option value="${m.id}" ${String(m.id) === String(j.staffId) ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
     <label><span class="muted">Load-in / show schedule</span><input class="field" name="load" value="${esc(j.load || "")}"></label>
-    <label class="jw-wide"><span class="muted">Crew / technical notes</span><textarea class="field" name="notes" rows="2">${esc(j.notes || "")}</textarea></label>
+    <label class="jw-wide"><span class="muted">Crew / technical notes (the client doesn't see these)</span><textarea class="field" name="notes" rows="2">${esc(j.notes || "")}</textarea></label>
+    <label class="jw-wide"><span class="muted">Note to client (shown on the quote)</span><textarea class="field" name="clientNote" rows="3" maxlength="2000">${esc(j.clientNote || "")}</textarea></label>
   </section></details>
   <section class="jw-quote panel"><div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Quote</h3><span class="muted" id="kitCount"></span></div>
     ${me.money ? `<div class="quote-style-bar"><span class="muted">Client sees</span><div class="seg" role="radiogroup" aria-label="Quote layout">${QUOTE_STYLES.map(([v, , short]) => `<label><input type="radio" name="quoteStyle" value="${v}" ${v === (j.quoteStyle || db.company?.quoteStyle || "category") ? "checked" : ""}><span>${esc(short)}</span></label>`).join("")}</div><button type="button" class="btn small secondary" onclick="previewQuote()">👁 View quote</button></div>` : ""}
@@ -574,7 +575,7 @@ function duplicateJob(id) {
   let j = db.jobs.find((j) => j.id === id);
   if (!j) return;
   // A fresh enquiry: same kit and details, but none of the original's quote, acceptance or invoice.
-  const { quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
+  const { clientNote, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
   let copy = {
     ...rest,
     booking: "Draft",
