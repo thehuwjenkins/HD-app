@@ -991,6 +991,8 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 /* ---------- Job page ---------- */
 body:has(> .modal) { overflow: hidden; }
 .job-page { min-width: 0; }
+.jobcard .tag, .jp-head .tag { white-space: normal; overflow-wrap: anywhere; }
+.jobcard .job-head > div { min-width: 0; overflow-wrap: anywhere; }
 .job-page h3 { margin: 0 0 10px; }
 .job-page section { scroll-margin-top: 70px; }
 .jp-head { border-top: 4px solid var(--st, var(--border)); }
