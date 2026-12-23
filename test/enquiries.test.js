@@ -64,3 +64,20 @@ test('refused: other sites, bad email, empty enquiry; bots filling the hidden fi
   assert.equal((await worker.fetch(new Request(O + '/q/enquiry', {method: 'OPTIONS', headers: {origin: SITE}}), env)).status, 204);
   assert.equal((await loadState(env)).state.jobs.length, n);
 });
+
+test('a WhatsApp enquiry needs a mobile, not an email, and matches a client by number', async () => {
+  const env = await setup();
+  const wa = {channel: 'whatsapp', name: 'Pat Lee', phone: '07700 900123', type: 'Digital lectern', date: '2027-05-20', venue: 'Cardiff', message: 'One lectern'};
+  assert.equal((await post(env, {...wa, phone: '123'})).status, 422);
+  assert.equal((await post(env, {...wa, channel: ''})).status, 422);
+  assert.equal((await post(env, wa)).status, 200);
+  assert.equal((await post(env, {...wa, phone: '+44 7700 900123'})).status, 200);
+  const {state} = await loadState(env);
+  const pats = state.clients.filter((c) => c.name === 'Pat Lee');
+  assert.equal(pats.length, 1);
+  assert.equal(pats[0].email, '');
+  const jobs = state.jobs.filter((j) => j.clientId === pats[0].id);
+  assert.equal(jobs.length, 2);
+  assert.equal(jobs[0].source, 'whatsapp');
+  assert.match(jobs[0].notes, /WhatsApp enquiry[\s\S]*07700 900123[\s\S]*One lectern/);
+});

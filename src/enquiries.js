@@ -8,6 +8,9 @@ const ORIGINS = ['https://www.hd-events.co.uk', 'https://hd-events.co.uk'];
 const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}$/i;
 export const ENQUIRY_TYPES = ['Corporate / conference', 'Awards or gala dinner', 'Live music / entertainment', 'Festival / outdoor', 'Dry hire', 'Digital lectern', 'AV delivery', 'AV installation', 'PA repair', 'Other'];
 
+// Last ten digits, so 07700 900123 and +44 7700 900123 match.
+const phoneKey = (v) => { const d = String(v ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
+
 const cors = (req) => {
   const o = req.headers.get('origin');
   return ORIGINS.includes(o) ? {'access-control-allow-origin': o, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', vary: 'origin'} : {};
@@ -33,16 +36,22 @@ export async function handleEnquiry(req, env) {
     type: ENQUIRY_TYPES.includes(b.type) ? b.type : 'Other', date: /^\d{4}-\d\d-\d\d$/.test(b.date) ? b.date : '',
     venue: line(b.venue, 160), guests: line(b.guests, 20), message: str(b.message, 3000), page: line(b.page, 200),
   };
-  if (!f.name || !EMAIL.test(f.email)) return out(req, {error: 'Please give your name and a valid email address.'}, 422);
+  // The website's WhatsApp button asks for a mobile instead of an email: the reply goes back by WhatsApp.
+  const wa = b.channel === 'whatsapp';
+  if (wa) {
+    if (!f.name || !phoneKey(f.phone)) return out(req, {error: 'Please give your name and mobile number.'}, 422);
+    if (f.email && !EMAIL.test(f.email)) f.email = '';
+  } else if (!f.name || !EMAIL.test(f.email)) return out(req, {error: 'Please give your name and a valid email address.'}, 422);
   if (!f.message && !f.date) return out(req, {error: 'Please tell us the date or a little about your event.'}, 422);
 
-  const notes = ['Website enquiry ' + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
+  const notes = [(wa ? 'WhatsApp enquiry from the website ' : 'Website enquiry ') + new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC',
     'Type: ' + f.type, f.guests && 'Guests: ' + f.guests, f.phone && 'Phone: ' + f.phone, f.page && 'Sent from: ' + f.page, '', f.message].filter((x) => x !== false && x != null).join('\n').trim();
   let job;
   for (let attempt = 0; attempt < 2; attempt++) {
     const {state, versions} = await loadState(env);
     const changes = [];
-    let client = state.clients.find((c) => String(c.email || '').toLowerCase() === f.email);
+    let client = f.email ? state.clients.find((c) => String(c.email || '').toLowerCase() === f.email)
+      : state.clients.find((c) => phoneKey(c.phone) === phoneKey(f.phone));
     if (!client) {
       client = {id: Date.now() + Math.floor(Math.random() * 10000), name: f.name, company: f.company, email: f.email, phone: f.phone, address: ''};
       changes.push({collection: 'clients', id: client.id, op: 'put', version: 0, data: client});
@@ -50,21 +59,21 @@ export async function handleEnquiry(req, env) {
     const id = Date.now() + 10000 + Math.floor(Math.random() * 10000);
     job = {id, title: (f.company || f.name) + ' · ' + f.type, clientId: client.id, client: client.name, venue: f.venue,
       ...(f.date ? {start: f.date + 'T09:00', end: f.date + 'T23:00'} : {}), stage: 'enquiry', booking: 'Draft', kit: [], notes,
-      quoteNo: nextQuoteNo(state.jobs), source: 'website', createdAt: new Date().toISOString()};
+      quoteNo: nextQuoteNo(state.jobs), source: wa ? 'whatsapp' : 'website', createdAt: new Date().toISOString()};
     changes.push({collection: 'jobs', id, op: 'put', version: 0, data: job});
-    try { await applyChanges(env, 'website enquiry: ' + f.email, changes, {reason: 'website enquiry'}); break; }
+    try { await applyChanges(env, 'website enquiry: ' + (f.email || f.phone), changes, {reason: 'website enquiry'}); break; }
     catch (err) { if (err instanceof Conflict && attempt === 0) continue; throw err; }
   }
-  const text = `New enquiry from the website.
+  const text = `${wa ? 'New WhatsApp enquiry from the website. Their message should also be in your WhatsApp.' : 'New enquiry from the website.'}
 
 Name: ${f.name}${f.company ? '\nCompany: ' + f.company : ''}
-Email: ${f.email}${f.phone ? '\nPhone: ' + f.phone : ''}
+${f.email ? 'Email: ' + f.email : 'Email: not given'}${f.phone ? '\nPhone: ' + f.phone : ''}
 Type: ${f.type}${f.date ? '\nDate: ' + f.date : ''}${f.venue ? '\nVenue: ' + f.venue : ''}${f.guests ? '\nGuests: ' + f.guests : ''}
 
 ${f.message || '(no message)'}
 
 It's in HQ as an Enquiry: https://hq.hd-events.co.uk/#jobs
-Reply to ${f.email} to get back to them.`;
-  await notifyOwner(env, 'Website enquiry: ' + f.name + (f.date ? ' · ' + f.date : ''), text, {alsoOwner: true});
+${wa ? 'Reply on WhatsApp: https://wa.me/' + f.phone.replace(/\D/g, '').replace(/^00/, '').replace(/^0/, '44') : 'Reply to ' + f.email + ' to get back to them.'}`;
+  await notifyOwner(env, (wa ? 'WhatsApp enquiry: ' : 'Website enquiry: ') + f.name + (f.date ? ' · ' + f.date : ''), text, {alsoOwner: true});
   return out(req, {ok: true});
 }
