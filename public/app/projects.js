@@ -97,7 +97,7 @@ function projectWorkspace(p) {
   const tasks = db.tasks.filter((t) => t.project === p.name);
   const tile = (v, l) => `<div><span class="muted">${l}</span><b>${v}</b></div>`;
   const canJobs = canWrite("jobs");
-  const free = db.jobs.filter((j) => !j.projectId && !isInvoiceOnly(j)).sort((a, b) => String(b.start || "").localeCompare(String(a.start || "")));
+  const free = db.jobs.filter((j) => !j.projectId && !isInvoiceOnly(j) && !parentJob(j)).sort((a, b) => String(b.start || "").localeCompare(String(a.start || "")));
   const planFor = (j) => (db.plans || []).find((x) => x.jobId === j.id);
 
   const jobRows = jobsList
@@ -227,8 +227,9 @@ function saveProjectClient(e, id) {
 function projectNewJob(id) {
   const p = projectOf(id);
   const c = db.clients.find((x) => String(x.id) === String(p.clientId));
+  noteJobOrigin();
+  openJobId = null;
   editingJob = null;
-  jobEditorTab = "job";
   draftKit = [];
   jobFromTemplate = { projectId: p.id, clientId: c ? c.id : "", venue: p.venue || "", stage: "enquiry", start: p.start ? p.start + "T09:00" : "", end: (p.end || p.start) ? (p.end || p.start) + "T23:00" : "", ...(c ? jobDefaultsFor(c) : {}) };
   jobEditorOpen = true;
@@ -239,11 +240,9 @@ function projectNewJob(id) {
 }
 const jobDefaultsFor = (c) => Object.fromEntries(["discountPct", "depositPct"].filter((k) => c[k] !== undefined && c[k] !== "").map((k) => [k, c[k]]));
 function projectOpenJob(jobId) {
-  const j = db.jobs.find((x) => x.id === jobId);
-  projectReturn = j?.projectId || null;
-  editJob(jobId);
+  openJob(jobId); // its Back button returns to this project
 }
-// After a job opened from a project is saved or closed, go back to the project.
+// If a new job started from a project is cancelled, go back to the project.
 function returnToProject() {
   if (!projectReturn || !projectOf(projectReturn)) return false;
   openProjectId = projectReturn;

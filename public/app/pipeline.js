@@ -81,6 +81,7 @@ function markPaid(id) {
 // Open the Jobs list showing one stage (or "all" / "active").
 function showJobs(filter) {
   jobEditorOpen = false;
+  openJobId = null;
   jobFilter = filter;
   jobQuery = "";
   editingJob = null;

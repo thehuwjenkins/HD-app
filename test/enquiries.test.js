@@ -79,5 +79,6 @@ test('a WhatsApp enquiry needs a mobile, not an email, and matches a client by n
   const jobs = state.jobs.filter((j) => j.clientId === pats[0].id);
   assert.equal(jobs.length, 2);
   assert.equal(jobs[0].source, 'whatsapp');
-  assert.match(jobs[0].notes, /WhatsApp enquiry[\s\S]*07700 900123[\s\S]*One lectern/);
+  // Ids are random, so the two jobs can come back in either order.
+  assert.ok(jobs.some((j) => /WhatsApp enquiry[\s\S]*07700 900123[\s\S]*One lectern/.test(j.notes)));
 });

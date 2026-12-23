@@ -62,8 +62,8 @@ function removePackageFromJob(pkg) {
 let jobEditorOpen = false;
 function jobEditor() {
   const j = db.jobs.find((x) => x.id === editingJob) || (jobFromTemplate ? { ...jobFromTemplate } : {});
-  return `<form id="jobForm" class="job-workspace${editingJob && jobEditorTab === "email" ? " show-email" : ""}" onsubmit="saveJob(event)" oninput="if(event.target.name==='start'||event.target.name==='end')refreshKitResults()">
-  <div class="jw-top"><button type="button" class="btn small ghost" onclick="cancelEdit()">← All jobs</button><h2>${editingJob ? "Edit job · " + esc(j.title) + (j.quoteNo ? ` <span class="muted" style="font-size:16px">${esc(j.quoteNo)}</span>` : "") : jobFromTemplate ? "New job from template · " + esc(jobFromTemplate.name) : "New job"}</h2>${editingJob ? stageTag(j) : ""}${editingJob ? jobTabsBar(j) : ""}<span class="grow"></span>${me.money ? `<button class="btn secondary" type="button" onclick="previewQuote()">👁 View quote</button>` : ""}${canWrite("jobTemplates") ? `<button class="btn secondary" type="button" onclick="saveAsTemplate()">Save as template</button>` : ""}<button class="btn secondary" type="button" onclick="cancelEdit()">Cancel</button><button class="btn" type="submit">${editingJob ? "Save changes" : "Save job"}</button></div>
+  return `<form id="jobForm" class="job-workspace" onsubmit="saveJob(event)" oninput="if(event.target.name==='start'||event.target.name==='end')refreshKitResults()">
+  <div class="jw-top"><button type="button" class="btn small ghost" onclick="cancelEdit()">← ${editingJob ? "Back to job" : "All jobs"}</button><h2>${editingJob ? "Edit job · " + esc(j.title) + (j.quoteNo ? ` <span class="muted" style="font-size:16px">${esc(j.quoteNo)}</span>` : "") : jobFromTemplate ? "New job from template · " + esc(jobFromTemplate.name) : "New job"}</h2>${editingJob ? stageTag(j) : ""}<span class="grow"></span>${me.money ? `<button class="btn secondary" type="button" onclick="previewQuote()">👁 View quote</button>` : ""}${canWrite("jobTemplates") ? `<button class="btn secondary" type="button" onclick="saveAsTemplate()">Save as template</button>` : ""}<button class="btn secondary" type="button" onclick="cancelEdit()">Cancel</button><button class="btn" type="submit">${editingJob ? "Save changes" : "Save job"}</button></div>
   <details class="jw-detailbox panel" ${!editingJob || !j.title ? "open" : ""}><summary><h3>Job details</h3><span class="muted">${esc(jobDetailsSummary(j))}</span><span class="jw-edit">Edit</span></summary><section class="jw-details">
     <label><span class="muted">Job name</span><input class="field" name="title" required oninvalid="this.closest('details').open=true" value="${esc(j.title || "")}" placeholder="e.g. Brangwyn Hall awards"></label>
     <label><span class="muted">Client</span><select class="field" name="clientId" onchange="applyClientDefaults(this.value)">${clientOptions(j.clientId)}</select><button type="button" class="btn small secondary" style="margin-top:6px" onclick="quickClient()">+ Create client</button></label>
@@ -95,8 +95,7 @@ function jobEditor() {
     <div id="quoteTotals">${quoteTotals(draftKit)}</div>
     ${vehiclePicker(j)}<div id="loadResult">${loadResult(j.vehicleIds || [])}</div>${vehicleList().length ? `<button type="button" class="btn small secondary" style="margin-top:10px" onclick="openLoadPlanner()">Plan the van load</button>` : ""}
     <p class="hint">By category, unit prices stay internal and the client sees one total per section, with crew itemised. Detailed lists every item with its price.</p>
-    <button class="btn big" type="submit" style="width:100%">${editingJob ? "Save changes" : "Save job"}</button></div></section>
-  ${editingJob ? jobEmailSection() : ""}</form>`;
+    <button class="btn big" type="submit" style="width:100%">${editingJob ? "Save changes" : "Save job"}</button></div></section></form>`;
 }
 // The job as it stands in the form (for availability on its dates).
 function draftJob() {
@@ -359,8 +358,8 @@ const jobPayStatus = (j) => (!j.invoiceNo ? "Not invoiced" : payStatus(j).status
 function filteredJobs() {
   const q = jobQuery.toLowerCase();
   return jobsIn(jobFilter)
-    .filter((j) => !q || [j.title, j.client, j.venue, j.invoiceNo].join(" ").toLowerCase().includes(q))
-    .filter((j) => !jobPay || !me.money || jobPayStatus(j) === jobPay)
+    .filter((j) => !q || jobFamily(j).some((x) => [x.title, x.client, x.venue, x.quoteNo, x.invoiceNo].join(" ").toLowerCase().includes(q)))
+    .filter((j) => !jobPay || !me.money || jobFamily(j).some((x) => jobPayStatus(x) === jobPay))
     .sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999"));
 }
 function refreshJobList() {
@@ -368,10 +367,10 @@ function refreshJobList() {
   $("jobTiles").innerHTML = jobTiles();
 }
 function jobTiles() {
-  const list = filteredJobs();
+  const shown = filteredJobs(), list = shown.flatMap(jobFamily); // money counts every quote on the job
   const items = list.reduce((n, j) => n + (j.kit || []).filter((k) => !isCrewLine(k)).reduce((m, k) => m + (Number(k.qty) || 0), 0), 0);
   const tile = (l, v) => `<div><span class="muted">${l}</span><b>${v}</b></div>`;
-  return `<div class="job-tiles">${tile("Jobs", list.length)}${tile("Items", items)}${me.money ? tile("Value", money(list.reduce((s, j) => s + quoteSummary(j, payOpts()).gross, 0))) + tile("Amount due", money(list.filter((j) => j.invoiceNo).reduce((s, j) => s + payStatus(j).due, 0))) : ""}</div>`;
+  return `<div class="job-tiles">${tile("Jobs", shown.length)}${tile("Items", items)}${me.money ? tile("Value", money(list.reduce((s, j) => s + quoteSummary(j, payOpts()).gross, 0))) + tile("Amount due", money(list.filter((j) => j.invoiceNo).reduce((s, j) => s + payStatus(j).due, 0))) : ""}</div>`;
 }
 // Spreadsheet of the jobs currently shown.
 function exportJobsCsv() {
@@ -381,7 +380,7 @@ function exportJobsCsv() {
     return /[",\n]/.test(t) ? '"' + t.replace(/"/g, '""') + '"' : t;
   };
   const head = ["Job", "Client", "Venue", "Start", "End", "Stage", "Items", ...(me.money ? ["Total", "Invoice", "Payment status", "Paid", "Due"] : [])];
-  const rows = filteredJobs().map((j) => {
+  const rows = filteredJobs().flatMap(jobFamily).map((j) => {
     const ps = me.money ? payStatus(j) : null;
     return [j.title, j.client, j.venue, j.start, j.end, STAGE_LABELS[stageOf(j)], (j.kit || []).filter((k) => !isCrewLine(k)).reduce((m, k) => m + (Number(k.qty) || 0), 0), ...(me.money ? [ps.total.toFixed(2), j.invoiceNo || "", jobPayStatus(j), ps.paid.toFixed(2), j.invoiceNo ? ps.due.toFixed(2) : ""] : [])];
   });
@@ -394,6 +393,9 @@ function exportJobsCsv() {
 }
 function jobs() {
   if (jobEditorOpen) return jobEditor();
+  const open = openJobId && db.jobs.find((j) => j.id === openJobId);
+  if (open) return jobPage(open);
+  openJobId = null;
   const tabsRow = [["active", "Active"], ["upcoming", "Upcoming"], ["late", "Late"], ["shortage", "With shortage"], ["all", "All"]];
   return `<div class="panel jobs-page"><div class="jobs-head"><h2 style="margin:0">Jobs</h2><input class="field" placeholder="Search jobs, clients, venues…" value="${esc(jobQuery)}" oninput="jobQuery=this.value;refreshJobList()"><select class="field" aria-label="Stage" onchange="jobFilter=this.value;render()">${[["active", "Active (not finished)"], ["upcoming", "Upcoming (today on)"], ["all", "All jobs"], ["late", "Late returns"], ["shortage", "With shortage"], ...(me.money ? [["unpaid", "Invoices unpaid"]] : []), ...STAGES.map((s) => [s, STAGE_LABELS[s]])].map(([v, l]) => `<option value="${v}" ${v === jobFilter ? "selected" : ""}>${l} (${jobsIn(v).length})</option>`).join("")}</select>${me.money ? `<select class="field" aria-label="Payment status" onchange="jobPay=this.value;refreshJobList()"><option value="">Any payment status</option>${["Not invoiced", ...PAYMENT_STATUSES.filter((x) => x !== "No charge")].map((v) => `<option ${v === jobPay ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}${canWrite("jobs") && db.jobTemplates.length ? `<select class="field" style="max-width:240px" aria-label="New job from a template" onchange="if(this.value)newJobFromTemplate(Number(this.value))"><option value="">New job from template…</option>${db.jobTemplates.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>` : ""}${canWrite("jobs") ? `<button class="btn" onclick="newJob()">+ New job</button>` : ""}</div>
     <div class="job-tabs" role="tablist">${tabsRow.map(([v, l]) => `<button role="tab" class="${v === jobFilter ? "active" : ""}" aria-selected="${v === jobFilter}" onclick="jobFilter='${v}';render()">${l} <span>${jobsIn(v).length}</span></button>`).join("")}<button class="btn small secondary" style="margin-left:auto" onclick="exportJobsCsv()">Export CSV</button></div>
@@ -402,15 +404,16 @@ function jobs() {
 // The jobs in a Jobs-list filter: a stage, "active", "all" or "late". Uses the same stage the workflow sets.
 function jobsIn(filter) {
   const today = todayKey();
-  return db.jobs.filter((j) =>
+  // Extra quotes sit inside their main job; the job shows if it or any of its quotes matches.
+  const matches = (j) =>
     filter === "all" ? true
     : filter === "late" ? isLate(j)
     : filter === "shortage" ? ["enquiry", "quote", "booked", "out"].includes(stageOf(j)) && jobShortages(j).length > 0
     : filter === "upcoming" ? !(jobDays(j)?.[1] || jobDays(j)?.[0]) || (jobDays(j)?.[1] || jobDays(j)?.[0]) >= today
     : filter === "unpaid" ? !!j.invoiceSentAt && !j.paidAt
     : filter === "active" ? stageOf(j) !== "invoiced" || (!!j.invoiceSentAt && !j.paidAt)
-    : stageOf(j) === filter,
-  );
+    : stageOf(j) === filter;
+  return db.jobs.filter((j) => !parentJob(j) && jobFamily(j).some(matches));
 }
 function jobList() {
   const list = filteredJobs();
@@ -419,22 +422,20 @@ function jobList() {
     .map((j) => {
       const issues = jobShortages(j);
       const items = (j.kit || []).reduce((n, k) => n + Number(k.qty), 0);
-      return `<div class="jobcard job-boxed" data-stage="${stageOf(j)}"><div class="head job-head"><div><a href="#" class="job-title" onclick="editJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="job-sub">${j.invoiceOnly ? `<span class="tag">Invoice only</span> ${esc(j.invoiceNo)} · ` : j.quoteNo ? esc(j.quoteNo) + " · " : ""}${esc(j.client || "No client")} · ${esc(fmtRange(j))}${j.projectId && projectOf(j.projectId) ? ` · <a href="#" onclick="openProject(${j.projectId});return false">${esc(projectOf(j.projectId).name)}</a>` : ""}</div></div>${stageTag(j)}</div>${j.acceptedAt ? `<div class="accepted-line">Accepted ${j.acceptedVia === "client link" ? "online by " + esc(j.acceptedBy) : ""} on ${esc(fmtDay(j.acceptedAt.slice(0, 10), { day: "numeric", month: "short" }))}${j.invoiceNo ? " · Invoice " + esc(j.invoiceNo) + (me.money ? ` · <a href="#" onclick="openPayments(${j.id});return false">${esc(payStatus(j).status === "Paid" ? "Paid" : payStatus(j).status + (j.invoiceSentAt ? "" : " (invoice not sent)"))} · payments</a>` : j.paidAt ? " paid" : j.invoiceSentAt ? " sent, awaiting payment" : " not sent yet") : ""}${typeof openedLine === "function" ? openedLine(j, j.invoiceNo ? "invoice" : "quote") : ""}${j.autoEmail ? (j.autoEmail.ok ? ` · <span class="opened-yes">✉ Thank-you and invoice emailed automatically</span>` : ` · <span class="opened-no">⚠ Automatic email not sent: ${esc(j.autoEmail.error)}</span>`) : ""}${j.needsBooking && stageOf(j) === "quote" ? `<br><span class="opened-no">⚠ Not booked yet: ${esc(j.needsBooking)}</span>` : ""}</div>` : j.quoteSentAt && stageOf(j) === "quote" ? `<div class="accepted-line muted">Quote sent ${esc(fmtDay(j.quoteSentAt.slice(0, 10), { day: "numeric", month: "short" }))}${typeof openedLine === "function" ? openedLine(j, "quote") : ""}${j.quoteToken ? ` · <a href="${esc(clientLink(j))}?preview=1" target="_blank" rel="noopener">client's quote page</a>` : ""}</div>` : ""}${jobTimeline(j)}${(() => { const inv = db.crewInvites.filter((i) => String(i.jobId) === String(j.id)); if (!inv.length) return ""; const st = (i) => (i.status === "Accepted" ? "accepted" : i.status === "Declined" ? "declined" : i.status === "Invited" ? "invited" : "not sent"); return `<div class="crew-line">Crew: ${inv.map((i) => `<span class="crew-${st(i).replace(" ", "-")}">${esc(db.staff.find((m) => String(m.id) === String(i.staffId))?.name || "?")} (${st(i)})</span>`).join(", ")}</div>`; })()}${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar" style="margin:6px 0 0">${reportsBadge(j)}</div>` : ""}<p class="muted">${(j.kit || []).length} equipment types · ${items} items · ${money(jobValue(j))}${issues.length ? ` · <a href="#" class="tag warning" title="Record where the missing kit is coming from" onclick="sortShortage(${j.id});return false">⚠ Short: ${issues.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")} · sort it</a>` : ""}${bookingTag(j) ? " · " + bookingTag(j) : ""}${isLate(j) ? ` · <span class="tag danger-tag">Late return</span>` : ""}${(() => { const l = loadCheck(j, db.inventory, vehicleList()); return l.over ? ` · <span class="tag warning">Overloaded: ${kg(l.kg)} of ${kg(l.payload)}</span>` : l.kg ? ` · ${kg(l.kg)}` : ""; })()}</p><div class="jobactions">${jobActionsMenu(j)}<button class="btn small secondary" onclick="openJobEmail(${j.id})">✉ Email${jobMailCount(j) ? " (" + jobMailCount(j) + ")" : ""}</button></div></div>`;
+      return `<div class="jobcard job-boxed" data-stage="${stageOf(j)}" onclick="if(!event.target.closest('a,button,summary,details,input,select'))openJob(${j.id})"><div class="head job-head"><div><a href="#" class="job-title" onclick="openJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="job-sub">${j.invoiceOnly ? `<span class="tag">Invoice only</span> ${esc(j.invoiceNo)} · ` : j.quoteNo ? esc(j.quoteNo) + " · " : ""}${esc(j.client || "No client")} · ${esc(fmtRange(j))}${j.projectId && projectOf(j.projectId) ? ` · <a href="#" onclick="openProject(${j.projectId});return false">${esc(projectOf(j.projectId).name)}</a>` : ""}</div></div>${stageTag(j)}</div>${j.acceptedAt ? `<div class="accepted-line">Accepted ${j.acceptedVia === "client link" ? "online by " + esc(j.acceptedBy) : ""} on ${esc(fmtDay(j.acceptedAt.slice(0, 10), { day: "numeric", month: "short" }))}${j.invoiceNo ? " · Invoice " + esc(j.invoiceNo) + (me.money ? ` · <a href="#" onclick="openPayments(${j.id});return false">${esc(payStatus(j).status === "Paid" ? "Paid" : payStatus(j).status + (j.invoiceSentAt ? "" : " (invoice not sent)"))} · payments</a>` : j.paidAt ? " paid" : j.invoiceSentAt ? " sent, awaiting payment" : " not sent yet") : ""}${typeof openedLine === "function" ? openedLine(j, j.invoiceNo ? "invoice" : "quote") : ""}${j.autoEmail ? (j.autoEmail.ok ? ` · <span class="opened-yes">✉ Thank-you and invoice emailed automatically</span>` : ` · <span class="opened-no">⚠ Automatic email not sent: ${esc(j.autoEmail.error)}</span>`) : ""}${j.needsBooking && stageOf(j) === "quote" ? `<br><span class="opened-no">⚠ Not booked yet: ${esc(j.needsBooking)}</span>` : ""}</div>` : j.quoteSentAt && stageOf(j) === "quote" ? `<div class="accepted-line muted">Quote sent ${esc(fmtDay(j.quoteSentAt.slice(0, 10), { day: "numeric", month: "short" }))}${typeof openedLine === "function" ? openedLine(j, "quote") : ""}${j.quoteToken ? ` · <a href="${esc(clientLink(j))}?preview=1" target="_blank" rel="noopener">client's quote page</a>` : ""}</div>` : ""}${jobTimeline(j)}${extraQuotes(j).length ? `<div class="crew-line">+ ${extraQuotes(j).length} more quote${extraQuotes(j).length === 1 ? "" : "s"}: ${extraQuotes(j).map((q) => esc(q.quoteName || q.title) + " (" + STAGE_LABELS[stageOf(q)].toLowerCase() + ")").join(", ")}</div>` : ""}${(() => { const inv = db.crewInvites.filter((i) => String(i.jobId) === String(j.id)); if (!inv.length) return ""; const st = (i) => (i.status === "Accepted" ? "accepted" : i.status === "Declined" ? "declined" : i.status === "Invited" ? "invited" : "not sent"); return `<div class="crew-line">Crew: ${inv.map((i) => `<span class="crew-${st(i).replace(" ", "-")}">${esc(db.staff.find((m) => String(m.id) === String(i.staffId))?.name || "?")} (${st(i)})</span>`).join(", ")}</div>`; })()}${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar" style="margin:6px 0 0">${reportsBadge(j)}</div>` : ""}<p class="muted">${(j.kit || []).length} equipment types · ${items} items · ${money(jobValue(j))}${issues.length ? ` · <a href="#" class="tag warning" title="Record where the missing kit is coming from" onclick="sortShortage(${j.id});return false">⚠ Short: ${issues.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")} · sort it</a>` : ""}${bookingTag(j) ? " · " + bookingTag(j) : ""}${isLate(j) ? ` · <span class="tag danger-tag">Late return</span>` : ""}${(() => { const l = loadCheck(j, db.inventory, vehicleList()); return l.over ? ` · <span class="tag warning">Overloaded: ${kg(l.kg)} of ${kg(l.payload)}</span>` : l.kg ? ` · ${kg(l.kg)}` : ""; })()}</p><div class="jobactions"><button class="btn small" onclick="openJob(${j.id})">Open job</button>${jobActionsMenu(j)}<button class="btn small secondary" onclick="openJobEmail(${j.id})">✉ Email${jobMailCount(j) ? " (" + jobMailCount(j) + ")" : ""}</button></div></div>`;
     })
     .join("");
 }
 function newJob() {
+  noteJobOrigin();
+  openJobId = null;
   editingJob = null;
-  jobEditorTab = "job";
   jobFromTemplate = null;
   draftKit = [];
   jobEditorOpen = true;
   go("Jobs");
   window.scrollTo(0, 0);
   refreshKitResults();
-}
-function openJob(id) {
-  editJob(id);
 }
 function removeKit(n) {
   const [gone] = draftKit.splice(n, 1);
@@ -443,7 +444,11 @@ function removeKit(n) {
   refreshKit();
 }
 function editJob(id) {
-  if (editingJob !== id) jobEditorTab = "job";
+  const job = db.jobs.find((j) => j.id === id);
+  if (!job) return;
+  noteJobOrigin();
+  openJobId = (parentJob(job) || job).id;
+  pushJobState(openJobId);
   editingJob = id;
   draftKit = (db.jobs.find((j) => j.id === id)?.kit || []).map((k) => ({ ...k }));
   jobEditorOpen = true;
@@ -459,7 +464,7 @@ function cancelEdit() {
   jobFromTemplate = null;
   draftKit = [];
   jobEditorOpen = false;
-  if (returnToProject()) return;
+  if (!openJobId && returnToProject()) return;
   render();
   window.scrollTo(0, 0);
 }
@@ -517,12 +522,19 @@ function saveJob(e) {
   if (old) db.jobs[db.jobs.indexOf(old)] = saved;
   else db.jobs.push(saved);
   syncPlanFromJob(old, saved);
+  syncQuotesFromJob(old, saved);
   jobEditorOpen = false;
   editingJob = null;
   jobFromTemplate = null;
   draftKit = [];
   save();
-  if (!returnToProject()) render();
+  if (projectReturn) {
+    jobFrom = "Projects";
+    openProjectId = projectReturn;
+    projectReturn = null;
+  }
+  openJobId = saved.id; // openJob keeps where the job was opened from
+  openJob(saved.id);
 }
 // Keep a job's event plan in step: if the plan still matched the job's old name, dates or venue, it
 // follows the change (and its checklist deadlines move with the event date).
@@ -552,30 +564,32 @@ function allShortages() {
 function deleteJob(id) {
   const j = db.jobs.find((x) => x.id === id);
   if (!j) return;
-  // Everything that belongs to the job goes with it.
+  // Everything that belongs to the job goes with it, including its extra quotes.
+  const quotes = extraQuotes(j), ids = new Set([id, ...quotes.map((q) => q.id)].map(String));
   const plan = db.plans.find((p) => p.jobId === id);
-  const invites = db.crewInvites.filter((i) => String(i.jobId) === String(id));
-  const reports = db.jobReports.filter((r) => String(r.jobId) === String(id));
-  const hires = db.crossHires.filter((h) => String(h.jobId) === String(id) || (!h.jobId && h.job === j.title));
-  const also = [plan ? `its event plan “${plan.title}”` : "", invites.length ? `${invites.length} crew booking${invites.length > 1 ? "s" : ""}` : "", reports.length ? `${reports.length} crew report${reports.length > 1 ? "s" : ""}` : "", hires.length ? `${hires.length} cross-hire note${hires.length > 1 ? "s" : ""}` : ""].filter(Boolean);
+  const invites = db.crewInvites.filter((i) => ids.has(String(i.jobId)));
+  const reports = db.jobReports.filter((r) => ids.has(String(r.jobId)));
+  const hires = db.crossHires.filter((h) => ids.has(String(h.jobId)) || (!h.jobId && h.job === j.title));
+  const also = [quotes.length ? `its ${quotes.length} other quote${quotes.length > 1 ? "s" : ""}${quotes.some((q) => q.invoiceNo) ? " (including invoices)" : ""}` : "", (j.docs || []).length + (j.files || []).length ? "its documents and files" : "", plan ? `its event plan “${plan.title}”` : "", invites.length ? `${invites.length} crew booking${invites.length > 1 ? "s" : ""}` : "", reports.length ? `${reports.length} crew report${reports.length > 1 ? "s" : ""}` : "", hires.length ? `${hires.length} cross-hire note${hires.length > 1 ? "s" : ""}` : ""].filter(Boolean);
   if (!confirm(`Delete ${j.title}?` + (also.length ? `\n\nThis also deletes ${also.join(", ")}.` : "") + (j.quoteToken ? "\n\nThe client's quote link will stop working." : "") + "\n\nYou can undo this from History & backups.")) return;
   if (plan) db.plans = db.plans.filter((p) => p !== plan);
   db.crewInvites = db.crewInvites.filter((i) => !invites.includes(i));
   db.jobReports = db.jobReports.filter((r) => !reports.includes(r));
   db.crossHires = db.crossHires.filter((h) => !hires.includes(h));
-  db.jobs = db.jobs.filter((x) => x.id !== id);
+  db.jobs = db.jobs.filter((x) => !ids.has(String(x.id)));
   if (editingJob === id) {
     editingJob = null;
     draftKit = [];
   }
   save();
-  render();
+  if (openJobId === id && tab === "Jobs") closeJobPage();
+  else render();
 }
 function duplicateJob(id) {
   let j = db.jobs.find((j) => j.id === id);
   if (!j) return;
   // A fresh enquiry: same kit and details, but none of the original's quote, acceptance or invoice.
-  const { clientNote, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
+  const { clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
   let copy = {
     ...rest,
     booking: "Draft",
@@ -589,6 +603,9 @@ function duplicateJob(id) {
   };
   db.jobs.push(copy);
   save();
+  noteJobOrigin();
+  openJobId = copy.id;
+  pushJobState(copy.id);
   editingJob = copy.id;
   draftKit = copy.kit.map((k) => ({ ...k }));
   jobEditorOpen = true;
@@ -643,6 +660,8 @@ function saveAsTemplate() {
 function newJobFromTemplate(id) {
   const t = db.jobTemplates.find((x) => x.id === id);
   if (!t) return;
+  noteJobOrigin();
+  openJobId = null;
   editingJob = null;
   // Package lines get a fresh group id so two jobs from one template never share a package instance.
   const ids = {};

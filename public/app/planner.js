@@ -98,7 +98,7 @@ function openPlan(id) {
 // ---------- Plan an Event dialog ----------
 function planDialog(jobId) {
   const job = db.jobs.find((j) => j.id === jobId);
-  const free = db.jobs.filter((j) => !db.plans.some((p) => p.jobId === j.id) && stageOf(j) !== "invoiced");
+  const free = db.jobs.filter((j) => !parentJob(j) && !db.plans.some((p) => p.jobId === j.id) && stageOf(j) !== "invoiced");
   const root = document.createElement("div");
   root.className = "modal";
   root.id = "planDialog";

@@ -71,6 +71,11 @@ function go(name) {
   tab = name;
   render();
 }
+// The menu: Jobs always goes to the list, not the job last opened.
+function navTo(name) {
+  if (name === "Jobs" && !jobEditorOpen) openJobId = null;
+  go(name);
+}
 function goWorkday() {
   tab = "Overview";
   render();
@@ -111,7 +116,7 @@ function render() {
         items
           .map(
             ([n]) =>
-              `<button class="nav ${n === tab ? "active" : ""}" ${n === tab ? 'aria-current="page"' : ""} onclick="go('${n}')">${n}${n === "Cross-hire" && shortCount ? `<span class="count">${shortCount}</span>` : ""}</button>`,
+              `<button class="nav ${n === tab ? "active" : ""}" ${n === tab ? 'aria-current="page"' : ""} onclick="navTo('${n}')">${n}${n === "Cross-hire" && shortCount ? `<span class="count">${shortCount}</span>` : ""}</button>`,
           )
           .join(""),
     )
@@ -125,7 +130,7 @@ function render() {
 // Remember the page (and the job open in the editor) so HQ reopens where you left off.
 function rememberPlace() {
   try {
-    localStorage.setItem("hq-last-place", JSON.stringify({ tab, job: tab === "Jobs" && typeof jobEditorOpen !== "undefined" && jobEditorOpen ? editingJob : null }));
+    localStorage.setItem("hq-last-place", JSON.stringify({ tab, job: tab === "Jobs" && typeof openJobId !== "undefined" ? openJobId : null }));
   } catch {}
 }
 function restorePlace() {
@@ -134,7 +139,7 @@ function restorePlace() {
     if (!last || !pages[last.tab] || !canSee(last.tab) || last.tab === "Sign-ups") return false;
     if (last.job && db.jobs.some((j) => j.id === last.job)) {
       tab = "Jobs";
-      editJob(last.job);
+      openJob(last.job);
       return true;
     }
     tab = last.tab;

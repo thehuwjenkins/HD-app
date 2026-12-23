@@ -1,5 +1,5 @@
 // Job cards: a progress timeline and one "Actions" menu instead of a row of buttons.
-// Job page: an Email tab with the whole conversation for that job (read from Gmail) and a reply box.
+// Emails: the whole conversation for a job (read from Gmail) and a reply box, shown on the job page.
 
 // ---------- Timeline ----------
 function jobTimeline(j) {
@@ -22,17 +22,22 @@ function jobTimeline(j) {
 }
 
 // ---------- Actions menu ----------
-function jobActionsMenu(j) {
-  const next = canWrite("jobs") ? nextActions(j) : "";
+// The groups of buttons for a job. On the job's own page they show in full, without the "open" button.
+function jobActionGroups(j, onPage = false) {
+  const next = !onPage && canWrite("jobs") ? nextActions(j) : "";
   // Anything already offered as the next step isn't repeated further down.
-  const b = (label, fn, cls = "") => (next.includes(`onclick="${fn}"`) ? "" : `<button class="btn small ${cls}" onclick="${fn}">${label}</button>`);
+  const b = (label, fn, cls = onPage ? "secondary" : "") => (next.includes(`onclick="${fn}"`) ? "" : `<button class="btn small ${cls}" onclick="${fn}">${label}</button>`);
   const groups = [
     next && ["Next step", next],
     ["Client", (me.money && !j.acceptedAt ? b("Send quote", `sendToClient(${j.id},'quote')`) : "") + (me.owner ? b(j.invoiceNo ? "Send invoice " + esc(j.invoiceNo) : "Send invoice", `sendToClient(${j.id},'invoice')`) : "") + b("✉ Emails", `openJobEmail(${j.id})`) + b("Activity (opened, replies)", `openActivity(${j.id})`) + (me.money && j.invoiceNo ? b("Payments", `openPayments(${j.id})`) : "")],
     ["Kit", b("Picking list", `printJob(${j.id})`) + b("Van pack", `openLoadPlanner(${j.id})`) + b(shortages(j, db).length ? "⚠ Sort shortage" : "Cross-hire", `sortShortage(${j.id})`) + (canWrite("jobs") ? b("Book out", `openBooking(${j.id},'out')`) + b("Book in", `openBooking(${j.id},'in')`) : "")],
-    ["Job", b("Open / edit job", `editJob(${j.id})`) + (() => { const pl = db.plans.find((x) => x.jobId === j.id); return pl ? b("Event plan", `openPlan(${pl.id})`) : b("Plan event", `planDialog(${j.id})`); })() + b("Crew", `crewInviteEditor(${j.id})`) + driveButtons("job:" + j.id, `saveJobToDrive(${j.id})`) + b("Duplicate", `duplicateJob(${j.id})`) + (canWrite("jobTemplates") ? b("Save as template", `templateFromJob(${j.id})`) : "")],
+    ["Job", (onPage ? "" : b("Open job page", `openJob(${j.id})`)) + (canWrite("jobs") ? b("Edit job &amp; kit", `editJob(${j.id})`) : "") + (() => { const pl = db.plans.find((x) => x.jobId === j.id); return pl ? b("Event plan", `openPlan(${pl.id})`) : b("Plan event", `planDialog(${j.id})`); })() + b("Crew", `crewInviteEditor(${j.id})`) + driveButtons("job:" + j.id, `saveJobToDrive(${j.id})`) + b("Duplicate", `duplicateJob(${j.id})`) + (canWrite("jobTemplates") ? b("Save as template", `templateFromJob(${j.id})`) : "")],
     ["", b("Delete job", `deleteJob(${j.id})`, "danger")],
   ].filter((g) => g && g[1]);
+  return groups;
+}
+function jobActionsMenu(j) {
+  const groups = jobActionGroups(j);
   return `<details class="actions-menu"><summary class="btn small">Actions ▾</summary><div class="menu" onclick="if(event.target.closest('button,a'))this.parentElement.open=false">${groups
     .map(([h, html]) => `<div class="menu-group">${h ? `<div class="menu-head">${h}</div>` : ""}${html}</div>`)
     .join("")}${j.acceptedAt && stageOf(j) === "quote" && j.needsBooking ? `<p class="hint">${esc(j.needsBooking)}</p>` : ""}</div></details>`;
@@ -48,47 +53,43 @@ function jobMailCount(j) {
   return m ? (m.sent || 0) + (m.received || 0) : 0;
 }
 
-// ---------- Email tab on the job page ----------
-let jobEditorTab = "job";
+// ---------- Emails on the job page ----------
 const jobEmailCache = {};
-function jobTabsBar(j) {
-  const n = jobMailCount(j);
-  return `<div class="jw-tabs" role="tablist"><button type="button" role="tab" class="${jobEditorTab === "job" ? "on" : ""}" onclick="jobTab('job')">Job &amp; kit</button><button type="button" role="tab" class="${jobEditorTab === "email" ? "on" : ""}" onclick="jobTab('email')">✉ Email${n ? ` <span class="count">${n}</span>` : ""}</button></div>`;
-}
-function jobEmailSection() {
-  const c = jobEmailCache[editingJob];
-  if (jobEditorTab === "email" && (!c || Date.now() - (c.at || 0) > 60000)) setTimeout(() => loadJobEmail(editingJob), 0);
-  return `<section class="jw-email panel" id="jobEmail">${jobEmailCache[editingJob] ? jobEmailHtml(editingJob, jobEmailCache[editingJob]) : '<p class="muted">Loading emails…</p>'}</section>`;
-}
-// Switch tabs without redrawing the form, so unsaved changes on the job stay put.
-function jobTab(t) {
-  jobEditorTab = t;
-  $("jobForm")?.classList.toggle("show-email", t === "email");
-  document.querySelectorAll(".jw-tabs button").forEach((b, i) => b.classList.toggle("on", (i === 1) === (t === "email")));
-  if (t === "email") loadJobEmail(editingJob);
-  window.scrollTo(0, 0);
+const jobReplyDrafts = {}; // a reply being typed survives the page redrawing
+const jobEmailStale = (id) => !jobEmailCache[id] || Date.now() - (jobEmailCache[id].at || 0) > 60000;
+function keepJobReply(id) {
+  jobReplyDrafts[id] = { to: $("jmTo").value, subject: $("jmSubject").value, body: $("jmBody").value };
 }
 function openJobEmail(id) {
-  editJob(id);
-  jobTab("email");
+  openJob(id, "emails");
 }
 let jobEmailLoading = null;
 async function loadJobEmail(id, force = false) {
   if (id == null || (jobEmailLoading === id && !force)) return;
   jobEmailLoading = id;
   try {
-    const r = await fetch("/api/mail/thread?id=" + encodeURIComponent(id));
-    if (!r.ok) throw Error(await r.text());
-    jobEmailCache[id] = { ...(await r.json()), at: Date.now() };
+    const get = async (jobId) => {
+      const r = await fetch("/api/mail/thread?id=" + encodeURIComponent(jobId));
+      if (!r.ok) throw Error(await r.text());
+      return { ...(await r.json()), jobId };
+    };
+    // The job's own emails, plus those sent with its other quotes, as one conversation.
+    const j = db.jobs.find((x) => x.id === id);
+    const others = j ? extraQuotes(j).filter((q) => q.quoteSentAt || q.invoiceSentAt || jobMailCount(q)) : [];
+    const all = await Promise.all([get(id), ...others.map((q) => get(q.id))]);
+    const seen = new Set();
+    const messages = all.flatMap((d) => d.messages || []).filter((m) => !m.id || (!seen.has(m.id) && seen.add(m.id))).sort((a, b) => a.at.localeCompare(b.at));
+    // A reply carries on the conversation that was written in last.
+    const last = (d) => (d.messages || []).at(-1)?.at || "";
+    const newest = all.reduce((a, b) => (last(b) > last(a) ? b : a));
+    jobEmailCache[id] = { ...all[0], messages, reply: newest.reply, replyJob: newest.jobId, at: Date.now() };
   } catch (e) {
-    jobEmailCache[id] = { error: e.message, messages: [] };
+    jobEmailCache[id] = { error: e.message, messages: [], at: Date.now() };
   }
   jobEmailLoading = null;
   const el = $("jobEmail");
-  if (el && editingJob === id) {
-    const draft = { to: $("jmTo")?.value, subject: $("jmSubject")?.value, body: $("jmBody")?.value };
+  if (el && openJobId === id) {
     el.innerHTML = jobEmailHtml(id, jobEmailCache[id]);
-    if (draft.body) { $("jmBody").value = draft.body; if (draft.to) $("jmTo").value = draft.to; if (draft.subject) $("jmSubject").value = draft.subject; }
     const list = el.querySelector(".mail-thread");
     if (list) list.scrollTop = list.scrollHeight;
   }
@@ -119,10 +120,11 @@ function jobEmailHtml(id, d) {
       ? `<p class="hint">Showing the first line of each email. To see them in full here, reconnect Google under Branding and allow Gmail.</p>`
       : "";
   const empty = `<p class="empty">No emails on this job yet. Send the quote from HQ (Actions › Send quote, using <b>Send now</b>) and the whole conversation with the client will show here.</p>${me.money ? `<button type="button" class="btn small" onclick="sendToClient(${id},'quote')">Send quote</button>` : ""}`;
+  const draft = jobReplyDrafts[id] || {};
   const reply = me.owner && d.reply
-    ? `<div class="mail-reply"><h3>Reply</h3><div class="mail-reply-row"><label><span class="muted">To</span><input class="field" id="jmTo" value="${esc(d.reply.to || j.email || "")}"></label><label><span class="muted">Subject</span><input class="field" id="jmSubject" value="${esc(d.reply.subject || "Re: " + (j.title || ""))}"></label></div><textarea class="field" id="jmBody" rows="5" placeholder="Write your reply…"></textarea><div class="toolbar" style="margin:8px 0 0"><button type="button" class="btn" id="jmSend" onclick="sendJobReply(${id})">Send reply</button><span class="hint" style="margin:0">Sends from ${esc((db.company || {}).sendFrom || d.account || "your Google account")} in the same email thread, so the client sees one conversation.</span></div></div>`
+    ? `<div class="mail-reply" oninput="keepJobReply(${id})"><h3>Reply</h3><div class="mail-reply-row"><label><span class="muted">To</span><input class="field" id="jmTo" value="${esc(draft.to ?? (d.reply.to || j.email || ""))}"></label><label><span class="muted">Subject</span><input class="field" id="jmSubject" value="${esc(draft.subject ?? (d.reply.subject || "Re: " + (j.title || "")))}"></label></div><textarea class="field" id="jmBody" rows="5" placeholder="Write your reply…">${esc(draft.body || "")}</textarea><div class="toolbar" style="margin:8px 0 0"><button type="button" class="btn" id="jmSend" onclick="sendJobReply(${id})">Send reply</button><span class="hint" style="margin:0">Sends from ${esc((db.company || {}).sendFrom || d.account || "your Google account")} in the same email thread, so the client sees one conversation.</span></div></div>`
     : "";
-  return `<div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Emails · ${esc(j.title || "")}</h3>${tools}</div>${note}${(d.messages || []).length ? `<div class="mail-thread">${msgs}</div>` : d.error ? "" : empty}${reply}`;
+  return `<div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Emails</h3>${tools}</div>${note}${(d.messages || []).length ? `<div class="mail-thread">${msgs}</div>` : d.error ? "" : empty}${reply}`;
 }
 async function refreshJobEmail(btn, id) {
   btn.disabled = true;
@@ -138,14 +140,15 @@ async function sendJobReply(id) {
   btn.disabled = true;
   btn.textContent = "Sending…";
   try {
-    const r = await fetch("/api/mail/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId: id, kind: "other", thread: true, to: $("jmTo").value.trim(), subject: $("jmSubject").value, body }) });
+    const r = await fetch("/api/mail/send", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId: jobEmailCache[id]?.replyJob || id, kind: "other", thread: true, to: $("jmTo").value.trim(), subject: $("jmSubject").value, body }) });
     if (!r.ok) throw Error(await r.text());
   } catch (e) {
     btn.disabled = false;
     btn.textContent = "Send reply";
     return alert("Not sent: " + e.message);
   }
-  $("jmBody").value = "";
+  delete jobReplyDrafts[id];
+  if ($("jmBody")) $("jmBody").value = "";
   toast("Reply sent");
   await loadJobEmail(id, true);
   if (typeof loadActivity === "function") loadActivity(true);

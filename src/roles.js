@@ -105,6 +105,7 @@ export function prepareChanges(changes, current, who) {
     if (!who.write.has(ch.collection)) throw new Forbidden('You do not have access to change ' + ch.collection + '.');
     const old = current[ch.collection].find((r) => r.id === ch.id);
     if (ch.collection === 'plans') checkApprovals(old, ch.op === 'put' ? ch.data : null);
+    if (ch.collection === 'jobs') checkApprovals(docsAsPlan(old), ch.op === 'put' ? docsAsPlan(ch.data) : null);
     if (ch.op !== 'put' || who.money) return ch;
     const data = {...ch.data};
     for (const f of MONEY_FIELDS[ch.collection] || []) {
@@ -124,6 +125,8 @@ export function prepareChanges(changes, current, who) {
   });
 }
 
+// A job's own documents, in the shape of an event plan's, so the same approval check covers both.
+const docsAsPlan = (job) => (job ? {stages: [{items: (Array.isArray(job.docs) ? job.docs : []).map((doc) => ({id: doc?.id, doc}))}]} : null);
 // Only the owner can approve, change or withdraw an approved safety document.
 function approvedDocs(plan) {
   const out = new Map();

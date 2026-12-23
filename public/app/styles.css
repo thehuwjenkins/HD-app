@@ -761,8 +761,8 @@ body { background: var(--bg); }
 .jobs-head { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
 .jobs-head .field { flex: 1 1 220px; }
 .jobs-head select.field { flex: 0 1 260px; }
-.job-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(360px, 1fr)); gap: 14px; }
-.job-cards .jobcard { margin: 0; }
+.job-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 14px; }
+.job-cards .jobcard { margin: 0; min-width: 0; cursor: pointer; }
 .job-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 16px; align-items: start; }
 .jw-top { grid-column: 1 / -1; display: flex; align-items: center; gap: 12px; flex-wrap: wrap; background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px 16px; position: sticky; top: 0; z-index: 20; box-shadow: 0 4px 16px #11182712; }
 .jw-top h2 { margin: 0; font-size: 22px; }
@@ -809,7 +809,7 @@ body.kit-modal-open { overflow: hidden; }
 .kb-add { display: flex; gap: 6px; }
 .kb-add .field { width: 64px; min-height: 40px; padding: 6px 8px; }
 @media (max-width: 1100px) { .job-workspace { grid-template-columns: minmax(0, 1fr); } .jw-quote { min-height: 0; } .jw-sticky { position: static; max-height: none; } }
-@media (max-width: 820px) { .job-workspace { grid-template-columns: 1fr; } .job-cards { grid-template-columns: 1fr; } .kb-row { grid-template-columns: minmax(0, 1fr) auto; } .kb-add { grid-column: 1 / -1; } .jw-details .jw-wide { grid-column: auto; } .jw-top { position: static; } .kit-modal { padding: 0; } .kit-modal-box { max-height: 100vh; height: 100%; border-radius: 0; } }
+@media (max-width: 820px) { .job-workspace { grid-template-columns: 1fr; } .job-cards { grid-template-columns: minmax(0, 1fr); } .kb-row { grid-template-columns: minmax(0, 1fr) auto; } .kb-add { grid-column: 1 / -1; } .jw-details .jw-wide { grid-column: auto; } .jw-top { position: static; } .kit-modal { padding: 0; } .kit-modal-box { max-height: 100vh; height: 100%; border-radius: 0; } }
 .kit-dept { border: 1px solid var(--border); border-radius: 14px; margin: 10px 0; overflow: hidden; background: #fff; }
 .kit-dept-head { display: flex; align-items: center; gap: 10px; padding: 10px 12px; background: linear-gradient(120deg, #e6fbfb, #f1eaff); border-bottom: 1px solid var(--border); }
 .kit-dept-head b:first-child { font-size: 15px; letter-spacing: .02em; }
@@ -988,14 +988,29 @@ button.tag.info.act-tag { background: #e6f0ff; color: #1d4ed8; }
 .actions-menu .menu .hint { padding: 4px 10px; margin: 0; }
 @media (max-width: 820px) { .actions-menu > .menu { position: fixed; left: 12px; right: 12px; top: auto; bottom: 12px; max-width: none; max-height: 75vh; } }
 
-/* ---------- Job page: tabs and the Email tab ---------- */
-.jw-tabs { display: inline-flex; gap: 4px; background: var(--surface-3); border-radius: 999px; padding: 3px; }
-.jw-tabs button { border: 0; background: transparent; color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; padding: 6px 14px; border-radius: 999px; cursor: pointer; }
-.jw-tabs button.on { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px #0000002e; }
-.jw-tabs .count { display: inline-block; min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--accent-ink); font-size: 11px; line-height: 18px; }
-.jw-email { display: none; grid-column: 1 / -1; }
-.job-workspace.show-email > section:not(.jw-email), .job-workspace.show-email > .jw-detailbox { display: none; }
-.job-workspace.show-email > .jw-email { display: block; }
+/* ---------- Job page ---------- */
+body:has(> .modal) { overflow: hidden; }
+.job-page { min-width: 0; }
+.job-page h3 { margin: 0 0 10px; }
+.job-page section { scroll-margin-top: 70px; }
+.jp-head { border-top: 4px solid var(--st, var(--border)); }
+.jp-title { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.jp-title > div { min-width: 0; overflow-wrap: anywhere; }
+.jp-title h2 { margin: 0 0 4px; }
+.jp-next { margin-top: 12px; }
+.jp-jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 0 14px; }
+.jp-jump button { flex: 0 0 auto; border: 1px solid var(--border); background: var(--surface); color: var(--text); font: inherit; font-size: 14px; font-weight: 600; padding: 9px 14px; border-radius: 999px; cursor: pointer; }
+.jp-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+.jp-row:last-of-type { border-bottom: 0; }
+.jp-row-main { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.jp-row .toolbar { margin: 0; }
+.jp-price { font-size: 18px; }
+.jp-group { margin-bottom: 12px; } .jp-group .toolbar { margin: 4px 0 0; }
+.jp-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(260px, 100%), 1fr)); gap: 14px; }
+.jp-fact { min-width: 0; overflow-wrap: anywhere; white-space: pre-line; }
+.jp-doc { max-width: 860px !important; }
+@media (max-width: 820px) { .job-page section { scroll-margin-top: 120px; } .job-page .mail-thread { max-height: 65vh; overflow-y: auto; } .jp-row .toolbar { flex: 1 1 100%; } }
+
 .mail-thread { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; max-height: 65vh; overflow-y: auto; padding-right: 4px; }
 .mail-msg { max-width: min(720px, 92%); border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 14px; background: var(--surface-2); }
 .mail-msg.out { align-self: flex-end; background: color-mix(in srgb, var(--accent) 10%, var(--surface)); border-color: color-mix(in srgb, var(--accent) 35%, var(--border)); }

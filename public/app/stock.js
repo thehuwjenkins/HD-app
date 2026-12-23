@@ -137,6 +137,14 @@ export const PLAN_STATUSES=['todo','doing','done','na'];
 export const DOC_KINDS=['ra','fra','ms','hs','evac','medical','crowd','traffic','noise','bar','other'];
 // Event plans: checklist shape, and safety documents can only be "approved" with a named approver
 // and an approval that matches the current text.
+function checkDoc(d,title,owner){
+  if(!DOC_KINDS.includes(d.kind)||typeof d.content!=='string')throw Error(owner+' — invalid document');
+  if(d.status==='approved'){
+    const a=d.approval;
+    if(!a||typeof a.by!=='string'||!a.by.trim()||typeof a.at!=='string')throw Error(title+' — approval needs a named approver');
+    if(a.hash!==fingerprint(d.content))throw Error(title+' — text changed after approval; it must be approved again');
+  }else if(d.status!=='draft')throw Error(owner+' — invalid document status');
+}
 function validatePlans(plans){
   if(plans===undefined)return;
   if(!Array.isArray(plans))throw Error('Missing plans');
@@ -162,14 +170,19 @@ function validatePlans(plans){
         if(!PLAN_STATUSES.includes(it.status))throw Error(p.title+' — invalid checklist status');
         const d=it.doc;
         if(!d)continue;
-        if(!DOC_KINDS.includes(d.kind)||typeof d.content!=='string')throw Error(p.title+' — invalid document');
-        if(d.status==='approved'){
-          const a=d.approval;
-          if(!a||typeof a.by!=='string'||!a.by.trim()||typeof a.at!=='string')throw Error(it.title+' — approval needs a named approver');
-          if(a.hash!==fingerprint(d.content))throw Error(it.title+' — text changed after approval; it must be approved again');
-        }else if(d.status!=='draft')throw Error(p.title+' — invalid document status');
+        checkDoc(d,it.title,p.title);
       }
     }
+  }
+}
+// Documents kept on a job follow the same approval rule as an event plan's.
+function validateJobDocs(job){
+  if(!Array.isArray(job.docs))throw Error(String(job.title)+' — invalid documents');
+  const ids=new Set();
+  for(const d of job.docs){
+    if(!d||!Number.isSafeInteger(d.id)||ids.has(d.id)||typeof d.title!=='string'||!d.title.trim())throw Error(String(job.title)+' — invalid document');
+    ids.add(d.id);
+    checkDoc(d,d.title,String(job.title));
   }
 }
 export function validate(state) {
@@ -217,6 +230,9 @@ export function validate(state) {
     if(kept>item.qty-item.service)throw Error(item.name+' — '+kept+' kept together in packages but only '+(item.qty-item.service)+' in service');
   }
   for(const job of state.jobs){
+    if(job.docs!==undefined)validateJobDocs(job);
+    if(job.files!==undefined&&(!Array.isArray(job.files)||job.files.some(f=>!f||typeof f.name!=='string'||!/^\/files\/plan\/[0-9a-f]{64}\.[a-z]+$/.test(f.url))))throw Error(String(job.title)+' — invalid file');
+    if(job.parentJobId!==undefined&&(!Number.isSafeInteger(job.parentJobId)||job.parentJobId===job.id))throw Error(String(job.title)+' — invalid main job');
     if(job.payments!==undefined){
       if(!Array.isArray(job.payments))throw Error(String(job.title)+' — invalid payments');
       for(const p of job.payments)if(!p||!(Number(p.amount)>0)||!(Number(p.fee||0)>=0)||typeof p.at!=='string'||(p.kind!==undefined&&!['payment','deposit','refund'].includes(p.kind)))throw Error(String(job.title)+' — invalid payment entry');

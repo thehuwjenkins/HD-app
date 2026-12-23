@@ -22,9 +22,9 @@ function overviewFacts() {
   // Every job from today on (any stage), this week and next week, and where the money is.
   const endDay = (j) => jobDays(j)?.[1] || jobDays(j)?.[0] || "";
   const byStart = (a, b) => (a.start || "9999").localeCompare(b.start || "9999");
-  const upcoming = db.jobs.filter((j) => !endDay(j) || endDay(j) >= today).sort(byStart);
-  const thisWeek = db.jobs.filter((j) => overlaps(j, wkFrom, wkTo)).sort(byStart);
-  const nextWeek = db.jobs.filter((j) => overlaps(j, addDays(wkFrom, 7), addDays(wkFrom, 13))).sort(byStart);
+  const upcoming = db.jobs.filter((j) => !isQuoteOnly(j) && (!endDay(j) || endDay(j) >= today)).sort(byStart);
+  const thisWeek = db.jobs.filter((j) => !isQuoteOnly(j) && overlaps(j, wkFrom, wkTo)).sort(byStart);
+  const nextWeek = db.jobs.filter((j) => !isQuoteOnly(j) && overlaps(j, addDays(wkFrom, 7), addDays(wkFrom, 13))).sort(byStart);
   const awaitingReply = byStage.quote.filter((j) => !j.acceptedAt);
   const quotesToSend = byStage.enquiry;
   const invoicesToSend = db.jobs.filter((j) => ["booked", "out", "returned", "invoiced"].includes(stageOf(j)) && !j.invoiceSentAt);
