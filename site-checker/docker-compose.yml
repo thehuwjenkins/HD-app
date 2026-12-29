@@ -1,0 +1,26 @@
+services:
+  db:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: site_checker
+      POSTGRES_PASSWORD: local-only   # the database is not reachable from outside these two containers
+    volumes: [data:/var/lib/postgresql/data]
+    healthcheck:
+      test: pg_isready -U postgres -d site_checker
+      interval: 5s
+      retries: 20
+  app:
+    build: .
+    restart: unless-stopped
+    depends_on:
+      db: {condition: service_healthy}
+    environment:
+      DATABASE_URL: postgres://postgres:local-only@db/site_checker
+      HOST: 0.0.0.0
+      SITE_URL: ${SITE_URL:-https://www.hd-events.co.uk}
+      CHECK_TIME: ${CHECK_TIME:-06:30}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:?Put DASHBOARD_PASSWORD=something in a file called .env}
+    ports: ["127.0.0.1:8090:8090"]
+volumes:
+  data:

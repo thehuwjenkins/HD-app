@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Site checker</title>
+<style>
+:root{color-scheme:light;--bg:#f5f5f5;--surface:#fff;--text:#191919;--muted:#666;--line:#e3e3e3;--s1:#257de0;--s2:#f47230;--good:#008a17;--bad:#c62828;--warn:#8a5a00}
+@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f0f0f;--surface:#191919;--text:#efefef;--muted:#9c9c9c;--line:#333;--s1:#338ced;--s2:#e76624;--good:#4cc760;--bad:#ff7d7d;--warn:#e5b04a}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:20px 16px 60px}
+header{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;margin-bottom:16px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0 0 4px}p{margin:0}.muted{color:var(--muted);font-size:13px}
+section{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:16px}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+.tile{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 16px}
+.tile b{display:block;font-size:26px;font-weight:600;line-height:1.3}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:16px}
+button,input,select{font:inherit;color:inherit;border:1px solid var(--line);border-radius:8px;padding:9px 14px;background:var(--surface);min-height:42px}
+button{cursor:pointer}button.main{background:var(--s1);border-color:var(--s1);color:#fff;font-weight:600}
+@media(prefers-color-scheme:dark){button.main{color:#0b0b0b}}
+button:disabled{opacity:.5;cursor:default}
+:focus-visible{outline:2px solid var(--s1);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0}input[type=number]{width:100px}
+.scroll{overflow-x:auto}table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{text-align:left;padding:8px 10px 8px 0;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted);font-weight:500;font-size:13px;white-space:nowrap}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}td.u{overflow-wrap:anywhere;min-width:150px}a{color:inherit}
+.error{color:var(--bad)}.warning{color:var(--warn)}.good{color:var(--good)}.sev{white-space:nowrap;font-weight:600}
+.new{border:1px solid currentColor;border-radius:4px;font-size:11px;padding:0 5px;margin-left:6px}
+#msg{min-height:22px;margin-top:8px}
+.legend{display:flex;gap:16px;font-size:13px;color:var(--muted);margin:4px 0}.key{display:inline-block;width:14px;height:2px;vertical-align:middle;margin-right:6px}
+.chart{position:relative}svg{display:block;width:100%;height:190px;touch-action:pan-y}
+.tip{position:absolute;top:0;pointer-events:none;background:var(--surface);border:1px solid var(--line);border-radius:6px;padding:6px 10px;font-size:13px;white-space:nowrap;box-shadow:0 2px 8px #0003}
+td.w{white-space:nowrap}
+@media(max-width:600px){#issues thead{display:none}#issues table,#issues tbody,#issues tr,#issues td{display:block;width:auto}#issues tr{border-bottom:1px solid var(--line);padding:8px 0}#issues td{border:0;padding:1px 0}}
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>Site checker</h1><p class="muted" id="sub">Loading…</p></div><button class="main" id="check">Check now</button></header>
+<p id="msg" role="status"></p>
+<div class="tiles" id="tiles"></div>
+<div class="charts">
+<section><h2>Page speed</h2><p class="muted">Milliseconds to load, each check</p><div id="speed"></div></section>
+<section><h2>Problems found</h2><p class="muted">Count, each check</p><div id="problems"></div></section>
+</div>
+<section><div class="row" style="justify-content:space-between;margin-top:0"><h2>What needs fixing</h2><label class="muted">Show <select id="filter"><option value="main">Errors and warnings</option><option value="error">Errors only</option><option value="all">Everything, with suggestions</option></select></label></div><div class="scroll" id="issues"></div></section>
+<section><h2>Strength test</h2><p class="muted">Sends up to 5,000 labelled requests over about 80 seconds, building up to the number of visitors you choose. It stops by itself if the site struggles. Run it at a quiet time.</p>
+<div class="row"><label for="v">Visitors at once</label><input id="v" type="number" min="1" max="100" value="25"><button id="load">Start strength test</button></div><div class="scroll" id="loads"></div></section>
+<section><h2>Every page</h2><div class="scroll" id="pages"></div></section>
+<section><h2>Past checks</h2><div class="scroll" id="runs"></div></section>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,props={},...kids)=>{const e=document.createElement(tag);for(const[k,v]of Object.entries(props))k==='class'?e.className=v:e.setAttribute(k,v);e.append(...kids.filter(k=>k!=null).map(k=>k instanceof Node?k:String(k)));return e;};
+const when=s=>new Date(s).toLocaleString('en-GB',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'});
+const ms=v=>v==null?'–':Number(v).toLocaleString('en-GB')+' ms';
+const SEV={error:['error','✕ Error'],warning:['warning','! Warning'],info:['muted','i Suggestion']};
+const safeLink=(url,site)=>{let label=url;try{const u=new URL(url);if(!/^https?:$/.test(u.protocol))return document.createTextNode(url);if(u.origin===site)label=u.pathname+u.search;}catch{return document.createTextNode(url);}return el('a',{href:url,target:'_blank',rel:'noopener noreferrer'},label);};
+function table(box,heads,rows,empty){
+  box=$(box);if(!rows.length)return box.replaceChildren(el('p',{class:'muted'},empty));
+  box.replaceChildren(el('table',{},el('thead',{},el('tr',{},...heads.map(h=>el('th',{class:h[0]==='#'?'n':'',scope:'col'},h.replace('#',''))))),
+    el('tbody',{},...rows.map(r=>el('tr',{},...r.map((c,i)=>el('td',{class:heads[i][0]==='#'?'n':heads[i]==='Page'?'u':heads[i]==='When'?'w':''},c)))))));
+}
+const S=(tag,a,...k)=>{const e=document.createElementNS('http://www.w3.org/2000/svg',tag);for(const[n,v]of Object.entries(a))e.setAttribute(n,v);e.append(...k);return e;};
+function niceMax(v){const p=10**Math.floor(Math.log10(Math.max(v,1)));return [1,2,4,5,10].map(m=>m*p).find(m=>m>=v&&m>=4)||4;}
+function chart(id,runs,series,fmt){
+  const box=$(id);if(!runs.length)return box.replaceChildren(el('p',{class:'muted'},'No checks yet.'));
+  const W=Math.max(280,box.clientWidth),H=190,L=44,R=12,T=10,B=26,max=niceMax(Math.max(...runs.flatMap(r=>series.map(s=>r[s.k]||0))));
+  const x=i=>runs.length===1?(L+W-R)/2:L+i*(W-L-R)/(runs.length-1),y=v=>H-B-v/max*(H-T-B);
+  const svg=S('svg',{viewBox:`0 0 ${W} ${H}`,tabindex:0,role:'img','aria-label':series.map(s=>s.n).join(' and ')+' over time. Figures are in the Past checks table. Use the arrow keys to read each check.'});
+  for(const f of[0,.5,1]){svg.append(S('line',{x1:L,x2:W-R,y1:y(f*max),y2:y(f*max),stroke:'var(--line)'}),S('text',{x:L-8,y:y(f*max)+4,'text-anchor':'end','font-size':12,fill:'var(--muted)'},(f*max).toLocaleString('en-GB')));}
+  const day=r=>new Date(r.started_at).toLocaleDateString('en-GB',{day:'numeric',month:'short'});
+  svg.append(S('text',{x:runs.length===1?x(0):L,y:H-6,'text-anchor':runs.length===1?'middle':'start','font-size':12,fill:'var(--muted)'},day(runs[0])));
+  if(runs.length>1)svg.append(S('text',{x:W-R,y:H-6,'text-anchor':'end','font-size':12,fill:'var(--muted)'},day(runs.at(-1))));
+  for(const s of series){
+    let d='',pen=false;runs.forEach((r,i)=>{if(r[s.k]==null){pen=false;return;}d+=(pen?'L':'M')+x(i)+' '+y(r[s.k]);pen=true;});
+    svg.append(S('path',{d,fill:'none',stroke:s.c,'stroke-width':2,'stroke-linejoin':'round'}));
+    const last=runs.at(-1);if(last[s.k]!=null)svg.append(S('circle',{cx:x(runs.length-1),cy:y(last[s.k]),r:4,fill:s.c,stroke:'var(--surface)','stroke-width':2}));
+  }
+  const hair=S('line',{y1:T,y2:H-B,stroke:'var(--muted)',visibility:'hidden'});svg.append(hair);
+  const tip=el('div',{class:'tip',hidden:''});let at=runs.length-1;
+  const show=i=>{at=Math.max(0,Math.min(runs.length-1,i));hair.setAttribute('x1',x(at));hair.setAttribute('x2',x(at));hair.setAttribute('visibility','visible');
+    tip.replaceChildren(el('div',{class:'muted'},when(runs[at].started_at)),...series.map(s=>el('div',{},el('span',{class:'key',style:'background:'+s.c}),el('strong',{},fmt(runs[at][s.k])),' '+s.n)));
+    tip.hidden=false;const px=x(at)/W*box.clientWidth;tip.style.left=Math.max(0,Math.min(box.clientWidth-tip.offsetWidth,px>box.clientWidth/2?px-tip.offsetWidth-10:px+10))+'px';};
+  const hide=()=>{tip.hidden=true;hair.setAttribute('visibility','hidden');};
+  svg.onpointermove=svg.onpointerdown=e=>{const b=svg.getBoundingClientRect(),p=(e.clientX-b.left)/b.width*W;show(runs.length===1?0:Math.round((p-L)/((W-L-R)/(runs.length-1))));};
+  svg.onpointerleave=hide;svg.onblur=hide;svg.onfocus=()=>show(at);
+  svg.onkeydown=e=>{const d={ArrowLeft:-1,ArrowRight:1}[e.key];if(d){e.preventDefault();show(at+d);}};
+  box.replaceChildren(el('div',{class:'legend'},...series.map(s=>el('span',{},el('span',{class:'key',style:'background:'+s.c}),s.n))),el('div',{class:'chart'},svg,tip));
+}
+let data,detail,detailId=null,timer;
+async function call(path,opt){const r=await fetch(path,opt),j=await r.json().catch(()=>({}));if(!r.ok)throw Error(j.error||'Request failed');return j;}
+function drawIssues(){
+  const f=$('filter').value,list=(detail?.issues||[]).filter(i=>f==='all'||i.severity==='error'||(f==='main'&&i.severity==='warning'));
+  table('issues',['Type','Page','Problem'],list.map(i=>[el('span',{class:'sev '+SEV[i.severity][0]},SEV[i.severity][1]),safeLink(i.url,data.site),el('span',{},i.message,i.is_new?el('span',{class:'new'},'New'):null)]),detail?'Nothing to fix here.':'No checks yet.');
+}
+function drawCharts(){
+  const done=data.runs.filter(r=>r.status==='done').reverse();
+  chart('speed',done,[{k:'median_ms',n:'Typical page',c:'var(--s1)'},{k:'p95_ms',n:'Slowest 5%',c:'var(--s2)'}],ms);
+  chart('problems',done,[{k:'errors',n:'Errors',c:'var(--s1)'},{k:'warnings',n:'Warnings',c:'var(--s2)'}],v=>v??'–');
+}
+async function refresh(){
+  clearTimeout(timer);
+  try{
+    data=await call('/api/overview');
+    const last=data.runs.find(r=>r.status==='done'),newest=data.runs[0];
+    if((last?.id??null)!==detailId){detail=last?await call('/api/runs/'+last.id):null;detailId=last?.id??null;}
+    $('sub').textContent=`${data.site} · checked every day at ${data.checkTime}`+(last?` · last check ${when(last.started_at)}`:'');
+    $('check').disabled=$('load').disabled=!!data.running;
+    $('msg').textContent=data.running==='check'?'Checking every page…':data.running==='load'?'Strength test running…':newest?.status==='failed'?`The last check did not finish: ${newest.error}`:'';
+    const tile=(n,v,c='')=>el('div',{class:'tile'},el('span',{class:'muted'},n),el('b',{class:c},v));
+    $('tiles').replaceChildren(...(last?[tile('Pages working',`${last.pages-last.broken} of ${last.pages}`,last.broken?'error':'good'),tile('Errors',last.errors,last.errors?'error':''),tile('Warnings',last.warnings),tile('Typical page speed',ms(last.median_ms))]:[]));
+    drawCharts();drawIssues();
+    table('pages',['Page','Status','#Speed','#Size','#Words'],(detail?.pages||[]).map(p=>[safeLink(p.url,data.site),el('span',{class:'sev '+(p.ok?'good':'error')},p.ok?'✓ '+p.status:'✕ '+(p.status||p.error)),ms(p.ms),p.bytes?Math.round(p.bytes/1024)+' KB':'–',p.words??'–']),'No checks yet.');
+    table('runs',['When','Type','Result','#Pages','#Errors','#Warnings','#Typical speed','#Slowest 5%'],data.runs.map(r=>[when(r.started_at),r.kind==='scheduled'?'Daily':'Manual',{done:'Finished',running:'Running',failed:'Did not finish'}[r.status],r.pages??'–',r.errors??'–',r.warnings??'–',ms(r.median_ms),ms(r.p95_ms)]),'No checks yet.');
+    table('loads',['When','Result','#Visitors','#Requests','#Failed','#Per second','#Typical speed','#Slowest 5%'],data.loadTests.flatMap(t=>(t.stages.length?t.stages:[null]).map((s,i)=>[i?'':when(t.started_at),i?'':t.status==='running'?'Running':el('span',{class:'sev '+(t.passed?'good':'warning')},(t.passed?'✓ ':'! ')+t.reason),...(s?[s.visitors,s.requests.toLocaleString('en-GB'),s.errors,Number(s.rps).toFixed(1),ms(s.p50),ms(s.p95)]:['–','–','–','–','–','–'])])),'No strength tests yet.');
+  }catch(e){$('msg').textContent='Could not load the dashboard: '+e.message;}
+  timer=setTimeout(refresh,data?.running?3000:60000);
+}
+const start=async(path,body)=>{try{await call(path,{method:'POST',headers:{'content-type':'application/json','x-site-checker':'1'},body:JSON.stringify(body)});await refresh();}catch(e){$('msg').textContent=e.message;}};
+$('check').onclick=()=>start('/api/check',{});
+$('load').onclick=()=>{const n=Number($('v').value);if(confirm(`Send test traffic from up to ${n} visitors at once to ${data.site}?`))start('/api/load',{visitors:n});};
+$('filter').onchange=drawIssues;
+let w;addEventListener('resize',()=>{clearTimeout(w);w=setTimeout(()=>data&&drawCharts(),150);});
+refresh();
+</script>
+</body>
+</html>

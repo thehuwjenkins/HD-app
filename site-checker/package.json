@@ -1,0 +1,16 @@
+{
+  "name": "site-checker",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "start": "node src/server.js",
+    "check": "node src/cli.js check",
+    "load": "node src/cli.js load",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {
+    "node-html-parser": "^9.0.0",
+    "pg": "^8.16.0"
+  }
+}
