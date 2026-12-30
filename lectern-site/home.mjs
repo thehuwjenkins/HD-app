@@ -103,7 +103,7 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
 <section class="hire pale" id="hire">
   <div class="copy">
     <h2>Need one for a single job?</h2>
-    <p>Hire from ${gbp(c.hire)} a day plus delivery, anywhere in the UK including London. If you need a lectern more than a handful of days a year, buying usually works out cheaper: the standard build costs about the same as six days' hire.</p>
+    <p>Hire from ${gbp(c.hire)} a day plus delivery, anywhere in the UK including London. If you need a lectern for ${c.paysBack} days or more a year, buying usually works out cheaper.</p>
     <div class="acts"><a class="btn dark" href="#build" data-hire-link>Request a hire</a><a class="btn darkline" href="${u('digital-lectern-hire')}">How hire works</a></div>
   </div>
   <figure><img src="${asset('lectern-rear-panel.webp')}" loading="lazy" width="720" height="540" alt="Connection panel with HDMI, blue powerCON and XLR connectors"><figcaption>Connection panel: HDMI, powerCON and XLR</figcaption></figure>

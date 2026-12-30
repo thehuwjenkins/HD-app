@@ -25,7 +25,7 @@ export default ({c, u, gbp, img, priceTable}) => [
 <h2>What to send us for the screen</h2>
 <p>The front screen is portrait, taller than it is wide. Logos and speaker names work best with plenty of space around them. Slides made for a widescreen projector will look small, so make a portrait version if you can.</p>
 <h2>Hire or buy?</h2>
-<p>The standard lectern costs ${gbp(c.base)} to buy, about the same as six days' hire before delivery. If you use one more than a handful of days a year, buying usually works out cheaper. <a href="${u('digital-lectern-prices')}">Compare the prices</a>.</p>`,
+<p>The standard lectern costs ${gbp(c.base)} to buy, so if you need one for ${c.paysBack} days or more a year, buying usually works out cheaper. <a href="${u('digital-lectern-prices')}">Compare the prices</a>.</p>`,
   faq: [['How much does it cost to hire a digital lectern?', `From ${gbp(c.hire)} per lectern per day, plus delivery. Delivery depends on where the venue is.`],
     ['Can AV companies hire from you?', 'Yes. We hire to AV and events companies as well as to venues and organisers.'],
     ['Can I hire two matching lecterns?', 'Ask for the number you need on the order form and we will confirm what is available on your date.']]
@@ -75,7 +75,7 @@ export default ({c, u, gbp, img, priceTable}) => [
 <h2>What moves the price</h2>
 <p>The speaker's screen, microphones and case make the biggest difference. A flight case is worth it if the lectern travels every week. If it stays in one building, a padded case costs less and is easier to store.</p>
 <h2>When buying beats hiring</h2>
-<p>Six days' hire costs ${gbp(c.hire * 6)} before delivery, which is more than the standard lectern. For one event a year, hire. For regular events, buy.</p>`,
+<p>${c.paysBack} days' hire costs ${gbp(c.hire * c.paysBack)} before delivery, ${c.hire * c.paysBack > c.base ? 'which is more than' : 'the same as'} the standard lectern. For one event a year, hire. For regular events, buy.</p>`,
   faq: [['Why are some options priced on request?', "Brushed steel, laptop shelves, CAT6 converters and media players depend on the rest of your specification, so we price them with your order."],
     ['Is there a deposit?', 'We set out payment terms with your quote. Nothing is charged when you send an order.']]
 },
@@ -89,7 +89,7 @@ export default ({c, u, gbp, img, priceTable}) => [
   body: `<h2>Made for quick changeovers</h2>
 <ul><li><b>One panel.</b> HDMI and powerCON as standard, XLR when you add microphone inputs.</li><li><b>One network cable for long runs.</b> Optional Kramer CAT6 converters carry video from the control position.</li><li><b>Separate feeds.</b> Add a comfort monitor and send branding to the front and slides to the speaker.</li><li><b>Ready for the van.</b> Choose a padded case or a full flight case.</li></ul>
 <h2>When it pays for itself</h2>
-<p>The standard lectern is ${gbp(c.base)} ex VAT. At our own hire rate of ${gbp(c.hire)} a day, that's six days out. Your own rate and costs will differ, but that's the scale of it.</p>
+<p>The standard lectern is ${gbp(c.base)} ex VAT. At our own hire rate of ${gbp(c.hire)} a day, that's ${c.paysBack} days out. Your own rate and costs will differ, but that's the scale of it.</p>
 <h2>Your brand or your client's</h2>
 <p>The front screen takes any artwork you send it, so each client sees their own branding. Custom branding on the cabinet is £399 if you want your company name on it.</p>
 <h2>More than one?</h2>
