@@ -75,6 +75,9 @@ const panel = (title, inner) => `<div class="panel"><h2>${title}</h2>${inner}</d
 const row = (a, b) => `<div class="line"><div>${a}</div><div>${b}</div></div>`;
 const form = (fields, action, label) =>
   `<form class="form" onsubmit="${action}(event)">${fields.map((f) => `<label><div class="muted" style="margin-bottom:5px">${f.label}</div>${f.select ? `<select class="field" name="${f.name}">${f.select.map((v) => `<option>${esc(v)}</option>`).join("")}</select>` : `<input class="field" name="${f.name}" type="${f.type || "text"}" ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.required === false ? "" : "required"} placeholder="${esc(f.placeholder || "")}" />`}</label>`).join("")}<div class="wide"><button class="btn" type="submit">${label}</button></div></form>`;
+// A form kept behind an "Add" button, under the list's heading. It stays open while the page redraws.
+const formsOpen = new Set();
+const addForm = (key, label, inner) => `<details class="add-form" ${formsOpen.has(key) ? "open" : ""} ontoggle="this.open ? formsOpen.add('${key}') : formsOpen.delete('${key}')"><summary class="btn small">${label}</summary><div class="add-form-body">${inner}</div></details>`;
 const data = (e) => Object.fromEntries(new FormData(e.target));
 function go(name) {
   // My Workday sits on Home for anyone who has the full Overview.
@@ -121,8 +124,8 @@ const pages = {
 };
 function render() {
   updateBrandMark();
-  const shortCount = allShortages().length;
-  const badge = (n) => (n === "Cross-hire" && shortCount ? `<span class="count" title="Kit shortages">${shortCount}</span>` : "");
+  const shortCount = bookedShortages().length; // enquiries may never happen, so they don't count here
+  const badge = (n) => (n === "Cross-hire" && shortCount ? `<span class="count" title="Kit shortages on booked jobs">${shortCount}</span>` : "");
   if (!canSee(tab)) tab = allPages.find(canSee) || tab;
   const here = sectionOf(tab);
   $("nav").innerHTML = navSections

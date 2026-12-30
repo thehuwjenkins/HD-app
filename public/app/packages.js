@@ -46,16 +46,14 @@ function packageCard(p) {
 }
 function packages() {
   const editing = db.packages.find((p) => p.id === packageEditing);
-  return (
-    panel(
-      editing ? "Edit package" : "Build a package",
-      `<p class="hint"><b>Packages are made only from your inventory</b>: pick kit you own below. A package goes on a job as <b>one entry with one price</b>, e.g. "2 × PS10 in flight case". Tick <b>Free</b> next to anything included at no charge (like the flight case). Leave the package price blank to charge the items' own hire prices. Every item keeps its own value, and stock is still counted per item.</p>
+  const builder = () => `<p class="hint"><b>Packages are made only from your inventory</b>: pick kit you own below. A package goes on a job as <b>one entry with one price</b>, e.g. "2 × PS10 in flight case". Tick <b>Free</b> next to anything included at no charge (like the flight case). Leave the package price blank to charge the items' own hire prices. Every item keeps its own value, and stock is still counted per item.</p>
       <form class="form" onsubmit="savePackage(event)"><label><div class="muted">Package name</div><input class="field" name="name" placeholder="e.g. Small PA — PS10" required value="${esc(packageNameDraft ?? editing?.name ?? "")}" oninput="packageNameDraft=this.value"></label><label><div class="muted">Search equipment</div><input class="field" id="packageSearch" placeholder="Search kit" oninput="filterPackageItems(this.value)"></label><div class="pkg-new-item"><button class="btn small secondary" type="button" onclick="editItem(null)">+ Add new item to inventory</button><span class="hint">Not in the list? Add it to your inventory and it goes straight into this package.</span></div>
       ${me.money ? `<label><div class="muted">Package hire price (optional)</div><input class="field" name="price" type="number" min="0" step="0.01" placeholder="Blank = items' prices added up" value="${esc(editing && hasNum(editing.price) ? editing.price : "")}" oninput="packagePriceDraft=this.value;$('packagePreview').innerHTML=packagePreview()"></label>` : ""}
       <label class="wide check-card"><input type="checkbox" name="keepTogether" ${editing?.keepTogether ? "checked" : ""}> Keep this kit together (always set aside from hire stock, e.g. a built PA rack whose cables never leave it)</label><div class="wide" id="packageItems">${packageItemChoices("")}</div><div class="wide" id="packagePreview">${packagePreview()}</div>
-      <div class="wide toolbar"><button class="btn" type="submit">${editing ? "Save changes" : "Save package"}</button>${editing ? `<button class="btn ghost" type="button" onclick="cancelPackageEdit()">Cancel</button>` : ""}</div></form>`,
-    ) + panel("Packages", db.packages.map(packageCard).join("") || '<p class="empty">No packages yet.</p>')
-  );
+      <div class="wide toolbar"><button class="btn" type="submit">${editing ? "Save changes" : "Save package"}</button><button class="btn ghost" type="button" onclick="cancelPackageEdit()">Cancel</button></div></form>`;
+  return editing
+    ? panel("Edit package · " + esc(editing.name), builder())
+    : panel("Packages", (canWrite("packages") ? addForm("package", "+ New package", builder()) : "") + (db.packages.map(packageCard).join("") || '<p class="empty">No packages yet.</p>'));
 }
 function packageItemChoices(q) {
   return (
@@ -113,6 +111,7 @@ function savePackage(e) {
   packagePriceDraft = "";
   packageNameDraft = null;
   packageEditing = null;
+  formsOpen.delete("package");
   save();
   render();
 }
@@ -128,6 +127,7 @@ function editPackage(id) {
 }
 function cancelPackageEdit() {
   packageEditing = null;
+  formsOpen.delete("package");
   packageNameDraft = null;
   packageDraft = {};
   packageFree = new Set();
@@ -143,12 +143,13 @@ function removePackage(id) {
   render();
 }
 // Add a package to the job being edited. Its lines stay grouped under the package name.
-function addSelectedPackage() {
-  const p = db.packages.find((x) => String(x.id) === $("packagePick").value);
-  if (!p) return alert("Choose a saved package first.");
-  const instance = uid();
-  for (const { qty, item, unit, free } of packagePricing(p, db.inventory).lines) draftKit.push({ item: item.name, qty, price: unit, category: item.category || guessCategory(item.name), package: p.name, pkg: instance, pkgId: p.id, listPrice: Number(item.price) || 0, ...(free ? { included: true } : {}), ...(p.keepTogether ? { kept: true } : {}) });
-  $("packagePick").value = "";
+// Each package goes on as its own entry, so two of the same can be changed or removed separately.
+function addPackageById(id, times = 1) {
+  const p = db.packages.find((x) => String(x.id) === String(id));
+  if (!p) return;
+  for (let n = 0; n < times; n++) {
+    const instance = Math.max(uid(), ...draftKit.map((k) => (Number(k.pkg) || 0) + 1));
+    for (const { qty, item, unit, free } of packagePricing(p, db.inventory).lines) draftKit.push({ item: item.name, qty, price: unit, category: item.category || guessCategory(item.name), package: p.name, pkg: instance, pkgId: p.id, listPrice: Number(item.price) || 0, ...(free ? { included: true } : {}), ...(p.keepTogether ? { kept: true } : {}) });
+  }
   refreshKit();
-  toast(p.name + " added to the quote");
 }

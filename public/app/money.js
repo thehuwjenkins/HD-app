@@ -96,6 +96,7 @@ function moneyView() {
   const paid = m.paid.slice(0, max).map((x) => line(x, x.ps.paid, (x.j.paidAt ? "Paid " + day(x.j.paidAt) : "Paid") + (x.ps.overpaid ? ` · <span class="tag danger-tag">Overpaid by ${money(x.ps.overpaid)}</span>` : ""), pay(x.j)));
   const box = (id, title, list, total, empty, extra = "") => `<div class="panel" id="${id}"><div class="money-head"><h2>${title} <span class="muted">${list.length}</span></h2><b>${money(total)}</b></div>${list.join("") || `<p class="muted">${empty}</p>`}${extra}</div>`;
   return (
+    jobTiles() +
     box("moneySend", "To send", send, m.sum(m.toSend, "due"), "No invoices waiting to be sent.") +
     box("moneyUnpaid", "Unpaid", owed, m.sum(m.unpaid, "due"), "Nothing owed on invoices you've sent.", m.stopped.length ? `<p class="hint">Not counted: ${m.stopped.map(({ j }) => `<a href="#" onclick="openJob(${(parentJob(j) || j).id});return false">${esc(j.invoiceNo)} ${esc(j.title)}</a>`).join(", ")}, marked as didn't go ahead.</p>` : "") +
     box("moneyPaid", "Paid", paid, m.sum(m.paid, "paid"), "No invoices paid yet.", m.paid.length > max ? `<button class="btn small secondary" onclick="moneyAllPaid=true;render()">Show all ${m.paid.length}</button>` : "").replace(`<span class="muted">${paid.length}</span>`, `<span class="muted">${m.paid.length}</span>`)

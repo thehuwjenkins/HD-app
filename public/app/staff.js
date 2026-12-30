@@ -1,7 +1,7 @@
 function staff() {
   return panel(
     "Staff & freelancers",
-    form(
+    addForm("staff", "+ Add person", form(
       [
         { name: "name", label: "Name" },
         { name: "role", label: "Role / speciality", required: false },
@@ -9,7 +9,7 @@ function staff() {
       ],
       "addStaff",
       "Add staff member",
-    ) +
+    )) +
       db.staff
         .map((m) => {
           const jobs = db.jobs.filter((j) => String(j.staffId) === String(m.id) && !["returned", "invoiced"].includes(stageOf(j))).length;
@@ -56,6 +56,7 @@ function removeStaff(id) {
 function addStaff(e) {
   e.preventDefault();
   db.staff.push({ id: uid(), ...data(e) });
+  formsOpen.delete("staff");
   save();
   render();
 }

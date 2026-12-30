@@ -152,15 +152,6 @@ function followUps(today = todayKey()) {
   }
   return out.sort((a, b) => a.order - b.order);
 }
-function followUpPanel() {
-  if (!me.owner) return "";
-  const list = followUps(), max = 12;
-  const act = (f) => f.why === "unsent" ? `<button class="btn small" onclick="sendToClient(${f.j.id},'invoice')">Send invoice</button>` : f.why === "past" ? `<div class="toolbar">${pastActions(f.j)}</div>` : `<button class="btn small" onclick="sendToClient(${f.j.id},'reminder','${f.why}')">Send reminder</button>`;
-  return panel("Follow-ups", list.length
-    ? list.slice(0, max).map((f) => `<div class="line${f.why === "past" ? " fu-past" : ""}"><div><a href="#" onclick="openJob(${(parentJob(f.j) || f.j).id});return false"><b>${esc(f.j.title)}</b></a><div class="muted">${esc(f.j.client || "")}${f.j.client ? " · " : ""}${esc(f.text)}</div></div>${act(f)}</div>`).join("") + (list.length > max ? `<p class="muted">and ${list.length - max} more</p>` : "")
-    : '<p class="muted">Nothing to chase. Invoices to send, money owed, jobs whose dates have passed and quotes waiting on a client show here.</p>');
-}
-// The reminder wording for each kind of follow-up.
 function reminderText(j, why, link, c, co) {
   const hi = "Hello" + (c.name ? " " + c.name.split(" ")[0] : "") + ",";
   const total = money(quoteSummary(j, { vatRegistered: !!db.company?.vatNumber }).gross);

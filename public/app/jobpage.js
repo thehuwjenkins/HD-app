@@ -2,6 +2,7 @@
 // A job can have several quotes. The job itself is the main quote; each extra quote is stored as a job
 // with parentJobId, so it has its own number, client link, acceptance, kit booking and invoice.
 let openJobId = null;
+let jobTab = "overview"; // the tab showing on the job page
 let jobFrom = "Jobs", // the page the job was opened from, and how far down it was
   jobFromScroll = 0;
 
@@ -26,6 +27,7 @@ function openJob(id, section) {
   if (!j) return;
   noteJobOrigin();
   const root = parentJob(j) || j;
+  if (section || openJobId !== root.id) jobTab = section || "overview";
   openJobId = root.id;
   jobEditorOpen = false;
   editingJob = null;
@@ -33,11 +35,18 @@ function openJob(id, section) {
   draftKit = [];
   pushJobState(root.id);
   go("Jobs");
-  if (section) jobJump(section);
-  else window.scrollTo(0, 0);
+  window.scrollTo(0, 0);
 }
-function jobJump(section) {
-  $("jp-" + section)?.scrollIntoView({ block: "start" });
+// Every tab is on the page and only one shows, so a reply being typed or emails still loading aren't lost.
+function setJobTab(name) {
+  jobTab = name;
+  document.querySelectorAll(".job-page [data-jptab]").forEach((s) => (s.hidden = s.dataset.jptab !== name));
+  document.querySelectorAll(".jp-tabs button").forEach((b) => {
+    b.classList.toggle("active", b.dataset.tab === name);
+    b.setAttribute("aria-selected", b.dataset.tab === name);
+  });
+  const list = name === "emails" && document.querySelector("#jobEmail .mail-thread");
+  if (list) list.scrollTop = list.scrollHeight;
 }
 function closeJobPage() {
   if (history.state?.hqJob) history.back(); // popstate below does the rest
@@ -69,8 +78,10 @@ function jobPage(j) {
   const c = db.clients.find((x) => String(x.id) === String(j.clientId));
   const project = j.projectId && projectOf(j.projectId);
   const issues = jobShortages(j);
-  const tile = (l, v) => `<div><span class="muted">${l}</span><b>${v}</b></div>`;
-  const invoiced = quotes.filter((q) => q.invoiceNo);
+  const main = nextStep(j);
+  const jpTabs = [["overview", "Overview"], ["kit", "Kit &amp; quote" + (quotes.length > 1 ? ` (${quotes.length})` : "")], ["crew", "Crew"], ["docs", `Documents${docCount ? ` (${docCount})` : ""}`], ["emails", `<span id="jpMailCount">${jobEmailLabel(j.id)}</span>`], ...(me.money ? [["money", "Money"]] : [])];
+  if (!jpTabs.some(([k]) => k === jobTab)) jobTab = "overview";
+  const on = (k) => `data-jptab="${k}" id="jp-${k}" ${k === jobTab ? "" : "hidden"}`;
   const fact = (l, v) => (v ? `<div class="jp-fact"><span class="muted">${l}</span><div>${v}</div></div>` : "");
   const back = jobFrom === "Projects" && project ? esc(project.name) : esc(pageLabel(jobFrom));
   setTimeout(() => openJobId === j.id && $("jobEmail") && jobEmailStale(j.id) && loadJobEmail(j.id), 0);
@@ -80,20 +91,47 @@ function jobPage(j) {
     <div class="jp-title"><div><h2>${esc(j.title)}</h2><div class="muted">${[j.quoteNo && esc(j.quoteNo), esc(j.client || "No client"), esc(fmtRange(j)), esc(j.venue || "")].filter(Boolean).join(" · ")}</div></div>${stageTag(j)}</div>
     ${jobTimeline(j)}${pastNote(j)}
     ${j.autoEmail && !j.autoEmail.ok ? `<p class="load-warn">Automatic email not sent: ${esc(j.autoEmail.error)}</p>` : ""}
-    ${issues.length ? `<p><a href="#" class="tag warning" onclick="sortShortage(${j.id});return false">⚠ Short: ${issues.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")} · sort it</a></p>` : ""}
-    ${w ? `<div class="toolbar jp-next">${nextActions(j)}<button class="btn small secondary" onclick="editJob(${j.id})">Edit job &amp; kit</button></div>` : ""}
-    ${me.money ? `<div class="job-tiles">${tile(quotes.length > 1 ? "All quotes" : "Quote", money(quotes.reduce((s, q) => s + invoiceTotal(q), 0)))}${invoiced.length ? tile("Invoiced", money(invoiced.reduce((s, q) => s + invoiceTotal(q), 0))) + tile("Still to pay", money(invoiced.reduce((s, q) => s + payStatus(q).due, 0))) : ""}</div>` : ""}
+    <div class="toolbar jp-next">${datesPassed(j) ? (w ? pastActions(j) : "") : main ? `<button class="btn" onclick="${main.fn}">${main.label}</button>` : ""}${jobActionsMenu(j, main || { fn: "-" })}</div>
+    ${issues.length ? `<p class="jp-short"><a href="#" class="tag warning" onclick="sortShortage(${j.id});return false">⚠ ${issues.length} item${issues.length === 1 ? "" : "s"} short · Sort</a></p>` : ""}
   </section>
-  <nav class="jp-jump" aria-label="Parts of this job">${[["quotes", `Quotes (${quotes.length})`], ["docs", `Documents${docCount ? ` (${docCount})` : ""}`], ["emails", `<span id="jpMailCount">${jobEmailLabel(j.id)}</span>`], ["actions", "Actions"], ["details", "Details"]].map(([k, l]) => `<button type="button" onclick="jobJump('${k}')">${l}</button>`).join("")}</nav>
-  ${w ? `<section class="panel jp-create"><h3>Create new</h3><div class="toolbar">${me.money ? `<button class="btn small" onclick="newQuoteDialog(${j.id})">+ Quote</button>` : ""}<button class="btn small secondary" onclick="newJobDoc(${j.id},'ra')">+ Risk assessment</button><button class="btn small secondary" onclick="newJobDoc(${j.id},'ms')">+ Method statement</button><button class="btn small secondary" onclick="newJobDoc(${j.id})">+ Other document</button><button class="btn small secondary" onclick="uploadJobFile(${j.id})">Upload a file</button>${plan || !canWrite("plans") ? "" : `<button class="btn small secondary" onclick="planDialog(${j.id})">+ Event plan</button>`}</div></section>` : ""}
-  <section class="panel" id="jp-quotes"><h3>Quotes and invoices</h3>${quotes.map((q) => jobQuoteRow(q, j)).join("")}${quotes.length > 1 ? `<p class="hint">Each quote has its own number, client link and invoice, and the client can accept them separately.</p>` : ""}</section>
-  <section class="panel" id="jp-docs"><h3>Documents</h3>${jobDocRows(j)}</section>
-  <section class="panel" id="jp-emails"><div id="jobEmail">${jobEmailCache[j.id] ? jobEmailHtml(j.id, jobEmailCache[j.id]) : '<p class="muted">Loading emails…</p>'}</div></section>
-  <section class="panel" id="jp-actions"><h3>Actions</h3>${jobActionGroups(j, true).map(([h, html]) => `<div class="jp-group">${h ? `<span class="muted">${h}</span>` : ""}<div class="toolbar">${html}</div></div>`).join("")}</section>
-  <section class="panel" id="jp-details"><div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Details</h3>${w ? `<button class="btn small secondary" onclick="editJob(${j.id})">Edit</button>` : ""}</div>
-    <div class="jp-facts">${fact("Client", c ? esc([c.name, c.company].filter(Boolean).join(" · ")) + `<div class="muted">${esc([c.email, c.phone].filter(Boolean).join(" · "))}</div>` : esc(j.client || ""))}${fact("Venue", esc(j.venue || ""))}${fact("Dates", esc(fmtRange(j)))}${fact("Schedule", esc(j.load || ""))}${fact("Project", project ? `<a href="#" onclick="openProject(${project.id});return false">${esc(project.name)}</a>` : "")}${fact("Crew", esc(crewFor(j).map((m) => m.name).join(", ")))}${fact("Kit", (j.kit || []).length ? esc(j.kit.map((k) => (isCrewLine(k) ? crewQtyText(k).split(" crew")[0] : k.qty) + " × " + k.item).join(", ")) : "")}${fact("Crew / technical notes", esc(j.notes || ""))}${fact("Note to client", esc(j.clientNote || ""))}</div>
+  <nav class="jp-tabs" role="tablist" aria-label="Parts of this job">${jpTabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === jobTab ? "active" : ""}" aria-selected="${k === jobTab}" onclick="setJobTab('${k}')">${l}</button>`).join("")}</nav>
+  <section class="panel" ${on("overview")}>
+    <div class="jp-facts">${fact("Client", c ? esc([c.name, c.company].filter(Boolean).join(" · ")) + `<div class="muted">${esc([c.email, c.phone].filter(Boolean).join(" · "))}</div>` : esc(j.client || ""))}${fact("Venue", esc(j.venue || ""))}${fact("Dates", esc(fmtRange(j)))}${fact("Schedule", esc(j.load || ""))}${fact("Project", project ? `<a href="#" onclick="openProject(${project.id});return false">${esc(project.name)}</a>` : "")}${fact("Event plan", plan && canSee("Events") ? `<a href="#" onclick="openPlan(${plan.id});return false">${esc(plan.title)}</a>` : "")}${fact("Crew / technical notes", esc(j.notes || ""))}${fact("Note to client", esc(j.clientNote || ""))}</div>
     ${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar">${reportsBadge(j)}</div>` : ""}</section>
+  <section class="panel" ${on("kit")}>${quotes.map((q) => jobQuoteRow(q, j)).join("")}${quotes.length > 1 ? `<p class="hint">Each quote has its own number, client link and invoice, and the client can accept them separately.</p>` : ""}${w && me.money ? `<div class="toolbar"><button class="btn small secondary" onclick="newQuoteDialog(${j.id})">+ Another quote</button></div>` : ""}</section>
+  <section class="panel" ${on("crew")}>${jobCrewTab(j, w)}</section>
+  <section class="panel" ${on("docs")}>${w ? `<div class="toolbar" style="margin-top:0"><button class="btn small secondary" onclick="newJobDoc(${j.id},'ra')">+ Risk assessment</button><button class="btn small secondary" onclick="newJobDoc(${j.id},'ms')">+ Method statement</button><button class="btn small secondary" onclick="newJobDoc(${j.id})">+ Other document</button><button class="btn small secondary" onclick="uploadJobFile(${j.id})">Upload a file</button></div>` : ""}${jobDocRows(j)}</section>
+  <section class="panel" ${on("emails")}><div id="jobEmail">${jobEmailCache[j.id] ? jobEmailHtml(j.id, jobEmailCache[j.id]) : '<p class="muted">Loading emails…</p>'}</div></section>
+  ${me.money ? `<section class="panel" ${on("money")}>${jobMoneyTab(j, quotes)}</section>` : ""}
   </div>`;
+}
+// ---------- Crew tab ----------
+function jobCrewTab(j, w) {
+  const lead = db.staff.find((m) => String(m.id) === String(j.staffId));
+  const invites = db.crewInvites.filter((i) => String(i.jobId) === String(j.id));
+  const needed = (j.kit || []).filter(isCrewLine);
+  const line = (name, sub, tag) => `<div class="jp-row"><div class="jp-row-main"><b>${esc(name)}</b><div class="muted">${sub}</div></div>${tag}</div>`;
+  const people = (lead ? line(lead.name, "Lead crew member", "") : "") + invites.map((i) => {
+    const m = db.staff.find((x) => String(x.id) === String(i.staffId)), [label, cls] = INVITE_STATUS[inviteStatus(i)] || [i.status, ""];
+    return line(m?.name || "Crew member", esc(i.requirements || m?.role || ""), `<span class="tag ${cls}">${esc(label)}</span>`);
+  }).join("");
+  return `${needed.length ? `<p><span class="muted">On the quote:</span> ${needed.map((k) => esc(k.item) + " · " + crewQtyText(k)).join(", ")}</p>` : ""}${people || '<p class="empty">Nobody on this job yet.</p>'}${w ? `<div class="toolbar"><button class="btn small secondary" onclick="crewInviteEditor(${j.id})">${people ? "Manage crew" : "+ Add crew"}</button></div>` : ""}`;
+}
+// ---------- Money tab ----------
+function jobMoneyTab(j, quotes) {
+  const invoiced = quotes.filter((q) => q.invoiceNo), sum = (l, f) => l.reduce((s, q) => s + f(q), 0);
+  const tile = (l, v) => `<div><span class="muted">${l}</span><b>${v}</b></div>`;
+  const b = (label, fn) => `<button class="btn small secondary" onclick="${fn}">${label}</button>`;
+  return `<div class="job-tiles">${tile(quotes.length > 1 ? "All quotes" : "Quote", money(sum(quotes, invoiceTotal)))}${invoiced.length ? tile("Invoiced", money(sum(invoiced, invoiceTotal))) + tile("Still to pay", money(sum(invoiced, (q) => payStatus(q).due))) : ""}</div>${
+    invoiced.map((q) => `<div class="jp-row"><div class="jp-row-main"><b>Invoice ${esc(q.invoiceNo)}</b>${q.id === j.id ? "" : ` <span class="muted">${esc(q.quoteName || q.title)}</span>`}${paymentLine(q)}</div><div class="toolbar">${me.owner ? b("View invoice", `printInvoice(${q.id})`) : ""}${b("Payments", `openPayments(${q.id})`)}</div></div>`).join("") || '<p class="empty">No invoice yet. One is made when the job is booked.</p>'}`;
+}
+// ---------- The kit on a quote, to read (change it with Edit) ----------
+function kitGlance(q) {
+  const kit = (q.kit || []).filter((k) => !isCrewLine(k));
+  const li = (k) => `<li><b>${Number(k.qty) || 0} ×</b> ${esc(k.item)}</li>`;
+  const pkgs = [...new Set(kit.filter((k) => k.pkg).map((k) => k.pkg))];
+  const loose = kit.filter((k) => !k.pkg), groups = [...new Set(loose.map((k) => k.category || "Audio"))];
+  return kit.length ? `<div class="kit-glance">${groups.map((g) => `<div><h4>${esc(g)}</h4><ul>${loose.filter((k) => (k.category || "Audio") === g).map(li).join("")}</ul></div>`).join("")}${pkgs.length ? `<div><h4>Packages</h4>${pkgs.map((p) => { const l = kit.filter((k) => k.pkg === p); return `<details><summary>${esc(l[0].package)}</summary><ul>${l.map(li).join("")}</ul></details>`; }).join("")}</div>` : ""}</div>` : '<p class="muted">No kit on this quote yet.</p>';
 }
 
 // ---------- Quotes ----------
@@ -105,7 +143,7 @@ function jobQuoteRow(q, root) {
   const invoice = q.invoiceNo ? ` · Invoice ${esc(q.invoiceNo)}${me.money ? " (" + esc(payStatus(q).status) + ")" : ""}` : "";
   const b = (label, fn, cls = "secondary") => `<button class="btn small ${cls}" onclick="${fn}">${label}</button>`;
   return `<div class="jp-row" data-stage="${stageOf(q)}"><div class="jp-row-main"><b>${main ? (extraQuotes(root).length ? "Main quote" : "Quote") : esc(q.quoteName || q.title)}</b> ${main ? "" : stageTag(q)}<div class="muted">${q.quoteNo ? esc(q.quoteNo) + " · " : ""}${state}${invoice}${openedLine(q, q.invoiceNo ? "invoice" : "quote")}</div></div>${me.money ? `<b class="jp-price">${money(invoiceTotal(q))}</b>` : ""}
-    <div class="toolbar">${w ? b("Edit", `editJob(${q.id})`) : ""}${me.money ? b("View", `printQuote(${q.id})`) + (q.acceptedAt ? "" : b(q.quoteSentAt ? "Resend" : "Send", `sendToClient(${q.id},'quote')`, "")) : ""}${me.owner && q.invoiceNo ? b("View invoice", `printInvoice(${q.id})`) + b("Send invoice", `sendToClient(${q.id},'invoice')`, q.invoiceSentAt ? "secondary" : "") : ""}${me.money && q.invoiceNo ? b("Payments", `openPayments(${q.id})`) : ""}${main ? "" : jobActionsMenu(q)}</div></div>`;
+    <div class="toolbar">${w ? b("Edit kit &amp; quote", `editJob(${q.id})`, "") : ""}${me.money ? b("View quote", `printQuote(${q.id})`) : ""}${main ? "" : jobActionsMenu(q)}</div>${kitGlance(q)}</div>`;
 }
 function newQuoteDialog(id) {
   const j = db.jobs.find((x) => x.id === id);
@@ -153,7 +191,7 @@ function jobDocRows(j) {
     jobPlanDocs(j).map(({ p, item }) => row2(esc(item.title), "Event plan · " + status(item.doc), b("Open in event plan", `openPlan(${p.id});plannerTab='docs';render()`))).join("") +
     (j.files || []).map((f, n) => row2(esc(f.name), "Uploaded file", `<a class="btn small" href="${esc(f.url)}" target="_blank" rel="noopener">Open</a>` + (w ? b("Remove", `removeJobFile(${j.id},${n})`, "ghost") : ""))).join("") +
     (j.termsAgreed && j.quoteToken ? row2("Signed contract", "Signed by " + esc(j.termsAgreed.name), `<a class="btn small" href="/q/${esc(j.quoteToken)}/terms" target="_blank" rel="noopener">Open</a>`) : "") +
-    row2("Picking list", "Made from the kit on this job", b("Print / PDF", `printJob(${j.id})`))
+    row2("Picking list", "Made from the kit on this job", b("Print / PDF", `printPickingList(${j.id})`))
   );
 }
 // Small form window used by the job page.

@@ -4,7 +4,9 @@
 const CH_HINT = { Asked: "asked, not confirmed", Confirmed: "confirmed", Collected: "collected", Returned: "returned to supplier" };
 
 function crossHire() {
-  const short = allShortages();
+  const jobsShort = [...new Set(openShortages().map((x) => x.jobId))].map((id) => db.jobs.find((j) => j.id === id))
+    .sort((a, b) => isBookedJob(b) - isBookedJob(a) || (a.start || "9999").localeCompare(b.start || "9999"));
+  const booked = jobsShort.filter(isBookedJob), maybe = jobsShort.filter((j) => !isBookedJob(j));
   const byJob = new Map();
   for (const h of db.crossHires) {
     const key = String(h.jobId ?? "");
@@ -14,14 +16,9 @@ function crossHire() {
   return panel(
     "Shortages & cross-hire",
     `<p class="hint">A shortage doesn't stop a job: book it and book it out as normal, then record where the missing kit is coming from. Once a cross-hire is <b>Confirmed</b> it covers the shortage and the warning clears.</p>` +
-      (short.length
-        ? short
-            .map(
-              (s) =>
-                `<div class="jobcard"><b>${esc(s.name)}</b><p class="muted">${esc(s.job)} · ${esc(fmtRange(db.jobs.find((j) => j.id === s.jobId) || {}))}</p><span class="tag warning">Short ${s.short} · need ${s.required}, own ${s.owned}${s.hiredIn ? `, ${s.hiredIn} hired in` : ""}</span><div class="toolbar"><button class="btn small" onclick="sortShortage(${s.jobId})">Sort it: record where it's from</button></div></div>`,
-            )
-            .join("")
-        : '<p class="empty">No shortages right now.</p>') +
+      `<datalist id="chSuppliers">${chSuppliers().map((x) => `<option value="${esc(x)}">`).join("")}</datalist>` +
+      `<h3>Booked jobs</h3>${booked.map((j) => shortJobCard(j, true)).join("") || '<p class="muted">No shortages on booked jobs.</p>'}` +
+      (maybe.length ? `<h3>Not booked yet</h3>${maybe.map((j) => shortJobCard(j, !booked.length && maybe.length === 1)).join("")}` : "") +
       `<h2>Cross-hires</h2>` +
       ([...byJob]
         .map(([jobId, list]) => {
@@ -30,6 +27,33 @@ function crossHire() {
         })
         .join("") || '<p class="hint">No cross-hires recorded.</p>'),
   );
+}
+const chSuppliers = () => [...new Set(db.crossHires.map((h) => h.supplier).filter(Boolean))];
+// One job's shortages: tick what's coming from the same place, say where from, and record them together.
+function shortJobCard(j, open) {
+  const list = jobShortages(j), hires = jobCrossHires(j, db), w = canWrite("crossHires");
+  return `<details class="jobcard short-job" ${open ? "open" : ""}><summary><div><b>${esc(j.title)}</b><div class="muted">${esc(fmtRange(j))}</div></div><span class="tag warning">${list.length} item${list.length === 1 ? "" : "s"} short</span></summary>
+    <form onsubmit="recordCrossHires(event,${j.id})">${w && list.length > 1 ? `<label class="short-item"><input type="checkbox" onchange="this.form.querySelectorAll('[name=item]').forEach((c)=>(c.checked=this.checked))"> <b>All of them</b></label>` : ""}
+    ${list.map((s) => {
+      const asked = hires.filter((h) => h.item === s.name && h.status === "Asked"), whole = s.name.endsWith("(kept together)");
+      return `<label class="short-item">${w && !whole ? `<input type="checkbox" name="item" value="${esc(s.name)}">` : ""} <span><b>${s.short} × ${esc(s.name)}</b> <span class="muted">need ${s.required}, own ${s.owned}${s.hiredIn ? `, ${s.hiredIn} hired in` : ""}${asked.length ? ` · asked ${esc(asked.map((h) => h.supplier || "a supplier").join(", "))}` : ""}</span></span></label>`;
+    }).join("")}
+    ${w ? `<div class="short-from"><label><span class="muted">Coming from</span><input class="field" name="supplier" list="chSuppliers" required placeholder="e.g. ProAV Cardiff"></label><label><span class="muted">Status</span><select class="field" name="status">${CROSS_HIRE_STATUSES.map((x) => `<option>${x}</option>`).join("")}</select></label><button class="btn small" type="submit">Record ticked items</button><button class="btn small secondary" type="button" onclick="sortShortage(${j.id})">Quantities, cost and notes</button></div>` : ""}</form></details>`;
+}
+function recordCrossHires(e, jobId) {
+  e.preventDefault();
+  const f = new FormData(e.target), names = f.getAll("item"), j = db.jobs.find((x) => x.id === jobId), supplier = String(f.get("supplier")).trim(), status = f.get("status");
+  if (!j || !supplier) return;
+  if (!names.length) return alert("Tick the items coming from " + supplier + ".");
+  for (const s of jobShortages(j).filter((x) => names.includes(x.name))) {
+    // Something already asked for is updated rather than listed twice.
+    const asked = db.crossHires.find((h) => String(h.jobId) === String(j.id) && h.item === s.name && h.status === "Asked");
+    if (asked) Object.assign(asked, { supplier, status, qty: Math.max(Number(asked.qty) || 1, s.short) });
+    else db.crossHires.push({ id: uid() + Math.floor(Math.random() * 1000), item: s.name, qty: s.short, supplier, cost: "", status, notes: "", jobId: j.id, job: j.title });
+  }
+  save();
+  render();
+  toast(`${names.length} item${names.length === 1 ? "" : "s"} recorded from ${esc(supplier)}.`);
 }
 function chLine(h) {
   return `${h.qty} × ${esc(h.item)} from <b>${esc(h.supplier || "supplier not set")}</b> · ${esc(CH_HINT[h.status] || h.status || "")}${me.money && Number(h.cost) ? " · costs us " + money(h.cost) : ""}${h.notes ? " · " + esc(h.notes) : ""}`;

@@ -45,18 +45,14 @@ function projectList() {
       <span class="project-stats"><span>${m.jobs} job${m.jobs === 1 ? "" : "s"}</span><span>${m.invoices} invoice${m.invoices === 1 ? "" : "s"}</span>${me.money && m.due > 0 ? `<span class="due">${money(m.due)} to pay</span>` : ""}</span></button>`;
   };
   return (
-    panel(
-      "New project",
-      `<form class="form" onsubmit="addProject(event)">
+    panel("Projects", (canWrite("projects") ? addForm("project", "+ New project", `<form class="form" onsubmit="addProject(event)">
         <label><span class="muted">Project name</span><input class="field" name="name" required placeholder="e.g. Cinderella panto 2027"></label>
         <label><span class="muted">Client (optional)</span><select class="field" name="clientId">${clientOptions("")}</select></label>
         <label><span class="muted">Starts</span><input class="field" type="date" name="start"></label>
         <label><span class="muted">Ends</span><input class="field" type="date" name="end"></label>
         <label><span class="muted">Venue</span><input class="field" name="venue"></label>
         <label><span class="muted">Description</span><input class="field" name="note"></label>
-        <div class="wide"><button class="btn" type="submit">Create and open project</button></div></form>`,
-    ) +
-    panel("Projects", active.length ? `<div class="project-grid">${active.map(card).join("")}</div>` : '<p class="empty">No active projects. Create one above.</p>') +
+        <div class="wide"><button class="btn" type="submit">Create and open project</button></div></form>`) : "") + (active.length ? `<div class="project-grid">${active.map(card).join("")}</div>` : '<p class="empty">No active projects.</p>')) +
     (done.length ? `<details class="panel"><summary><h2 style="display:inline">Completed (${done.length})</h2></summary><div class="project-grid" style="margin-top:12px">${done.map(card).join("")}</div></details>` : "")
   );
 }
@@ -72,6 +68,7 @@ function addProject(e) {
   const d = data(e);
   const p = { id: uid(), name: d.name.trim(), note: d.note.trim(), status: "Active", clientId: d.clientId ? Number(d.clientId) : "", start: d.start || "", end: d.end || "", venue: d.venue.trim(), createdAt: new Date().toISOString() };
   db.projects.push(p);
+  formsOpen.delete("project");
   save();
   openProject(p.id);
 }

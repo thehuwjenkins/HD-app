@@ -524,6 +524,17 @@ export function freeFor(job,state,name){
   const owned=item.qty-item.service-setAside(state,name);
   return Math.max(0,owned-(a<b?others:outNow(state,name).qty));
 }
+// The picking list: each item once, with its total and where it's needed, however many packages it's in.
+export function pickLines(kit=[]){
+  const rows=new Map();
+  for(const k of kit){
+    const key=k.item+'|'+(k.external?1:0),from=k.package?'in '+k.package:k.accessoryOf?'with '+k.accessoryOf:'on its own';
+    if(!rows.has(key))rows.set(key,{item:k.item,category:k.category,external:!!k.external,qty:0,from:new Map()});
+    const r=rows.get(key),n=Number(k.qty)||0;
+    r.qty+=n;r.from.set(from,(r.from.get(from)||0)+n);
+  }
+  return [...rows.values()].map(r=>({...r,from:[...r.from].map(([where,qty])=>({where,qty}))}));
+}
 // ---------- Payments ----------
 // Card payments go through Stripe. UK law bans adding a card fee for consumers (and for most cards a
 // business pays with), so the fee is only added for business clients (a company name on the client),
@@ -628,4 +639,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

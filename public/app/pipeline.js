@@ -16,7 +16,8 @@ function pipeline() {
       .join("");
     return `<section class="board-col" data-stage="${st}"><h2><button class="col-link" onclick="showJobs('${st}')" title="Show these jobs in the Jobs list">${STAGE_LABELS[st]}</button> <small>${list.length} · ${money(total)}</small></h2>${cards || '<p class="hint">None</p>'}</section>`;
   });
-  return `<div class="toolbar">${canWrite("jobs") ? `<button class="btn" onclick="newJob()">+ New job</button>` : ""}<span class="hint">Booked and Out on hire reserve stock. Moving a job to Booked checks for shortages first.</span></div><div class="board">${cols.join("")}</div>`;
+  const month = db.jobs.filter((j) => (j.start || "").startsWith(today.slice(0, 7)) && ["booked", "out", "returned", "invoiced"].includes(stageOf(j)));
+  return `<div class="toolbar">${canWrite("jobs") ? `<button class="btn" onclick="newJob()">+ New job</button>` : ""}<span class="hint">${me.money ? `${money(month.reduce((s, j) => s + jobValue(j), 0))} booked for ${fmtDay(today, { month: "long" })} (excluding VAT, not payments received). ` : ""}Booked and Out on hire reserve stock. Moving a job to Booked checks for shortages first.</span></div><div class="board">${cols.join("")}</div>`;
 }
 
 // Move a job one stage forward (+1) or back (-1), keeping its stock reservation in step.
@@ -130,6 +131,30 @@ function showJobs(filter) {
   go("Jobs");
   window.scrollTo(0, 0);
 }
+// ---------- The one main button for a job ----------
+// Everything else sits in the Actions menu. Null when there's nothing left to do (or nothing this person can do).
+function nextStep(j) {
+  if (!canWrite("jobs")) return null;
+  const st = stageOf(j), id = j.id, s = (label, fn) => ({ label, fn });
+  if (j.lostAt) return s("Reopen job", `reopenJob(${id})`);
+  if (datesPassed(j)) return s("What happened?", `openJob(${id})`); // the job page asks
+  const invoice = !me.owner ? null : !j.invoiceSentAt && !j.paidAt ? s("Send invoice", `sendToClient(${id},'invoice')`) : !payStatus(j).fully && payStatus(j).total > 0 ? s("Record payment", `openPayments(${id})`) : null;
+  if (st === "enquiry") return !(j.kit || []).length ? s("Build quote", `editJob(${id})`) : me.money ? s("Send quote", `sendToClient(${id},'quote')`) : s("Mark quote as sent", `moveTo(${id},'quote')`);
+  if (st === "quote") return j.acceptedAt ? s("Book it", `acceptJob(${id})`) : me.money && j.quoteSentAt ? s("Chase quote", `sendToClient(${id},'reminder','${addDays(todayKey(), 5) >= addDays(j.quoteSentAt.slice(0, 10), 30) ? "expiring" : "unopened"}')`) : s("Mark as accepted", `acceptJob(${id})`);
+  if (st === "booked") return j.pickPrintedAt || (jobDays(j)?.[0] || "9") <= todayKey() || bookingProgress(j) ? s("Book out", `openBooking(${id},'out')`) : s("Print picking list", `printPickingList(${id})`);
+  if (st === "out") return s("Book in", `openBooking(${id},'in')`);
+  if (st === "returned") return bookingProgress(j)?.still ? s("Book in missing kit", `openBooking(${id},'in')`) : invoice || s("Mark as invoiced", `moveTo(${id},'invoiced')`);
+  return invoice;
+}
+// Printing the picking list for a booked job moves its main button on to "Book out".
+function printPickingList(id) {
+  const j = db.jobs.find((x) => x.id === id);
+  printJob(id);
+  if (!j || !canWrite("jobs") || stageOf(j) !== "booked" || j.pickPrintedAt) return;
+  j.pickPrintedAt = new Date().toISOString();
+  save();
+  render();
+}
 // ---------- Next action on each job ----------
 function nextActions(j) {
   const st = stageOf(j);
@@ -144,7 +169,7 @@ function nextActions(j) {
     {
       enquiry: (canMoney ? b("Send quote", `sendToClient(${j.id},'quote')`) : "") + b("Mark quote as sent", `moveTo(${j.id},'quote')`, canMoney ? "secondary" : ""),
       quote: b("Mark as accepted", `acceptJob(${j.id})`) + (canMoney ? b("Resend quote", `sendToClient(${j.id},'quote')`, "secondary") : ""),
-      booked: b("Print picking list", `printJob(${j.id})`) + b("Book out", `openBooking(${j.id},'out')`) + (owner ? b("Send invoice", `sendToClient(${j.id},'invoice')`, "secondary") : ""),
+      booked: b("Print picking list", `printPickingList(${j.id})`) + b("Book out", `openBooking(${j.id},'out')`) + (owner ? b("Send invoice", `sendToClient(${j.id},'invoice')`, "secondary") : ""),
       out: b("Book in", `openBooking(${j.id},'in')`) + b("Book out the rest", `openBooking(${j.id},'out')`, "secondary") + (owner && !j.invoiceSentAt ? b("Send invoice", `sendToClient(${j.id},'invoice')`, "secondary") : ""),
       returned: (bookingProgress(j)?.still ? b("Book in missing kit", `openBooking(${j.id},'in')`, "secondary") : "") + (owner ? b("Send invoice", `sendToClient(${j.id},'invoice')`) : "") + b("Mark as invoiced", `moveTo(${j.id},'invoiced')`, owner ? "secondary" : ""),
       invoiced: owner && j.invoiceSentAt && !j.paidAt ? b("Record payment", `markPaid(${j.id})`) : owner && !j.invoiceSentAt ? b("Send invoice", `sendToClient(${j.id},'invoice')`) : "",

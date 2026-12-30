@@ -123,3 +123,11 @@ test('menu: every page is in one of the eight sections, and nowhere else', async
   assert.equal(nav.length, 8);
   assert.deepEqual([...listed].sort(), pages.sort());
 });
+
+test('picking list: the same item across packages, accessories and loose kit is one line with its total', async () => {
+  const {pickLines} = await import('../public/app/stock.js');
+  const rows = pickLines([{item: 'Stand', qty: 2, package: 'Small PA'}, {item: 'Stand', qty: 4, package: 'Big PA'}, {item: 'Stand', qty: 1}, {item: 'XLR', qty: 3, accessoryOf: 'SQ5'}, {item: 'Stand', qty: 5, external: true}]);
+  assert.deepEqual(rows.map((r) => [r.item, r.qty]), [['Stand', 7], ['XLR', 3], ['Stand', 5]]);
+  assert.deepEqual(rows[0].from, [{where: 'in Small PA', qty: 2}, {where: 'in Big PA', qty: 4}, {where: 'on its own', qty: 1}]);
+  assert.equal(rows[1].from[0].where, 'with SQ5');
+});

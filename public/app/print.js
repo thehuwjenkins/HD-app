@@ -94,16 +94,14 @@ function printJob(id) {
   // Stock items and hired-in kit get picked; services like delivery are listed separately.
   const service = (k) => !inv.has(k.item) && ["Transport", "Install"].includes(k.category);
   const byCat = {};
-  // Accessories are listed under their main item rather than in their own section.
-  const hasMain = (k) => k.accessoryOf && kit.some((m) => m.item === k.accessoryOf && !m.accessoryOf);
-  kit.filter((k) => !service(k) && !hasMain(k)).forEach((k) => (byCat[inv.get(k.item)?.category || k.category || "Audio"] ||= []).push(k));
+  pickLines(kit.filter((k) => !service(k))).forEach((k) => (byCat[inv.get(k.item)?.category || k.category || "Audio"] ||= []).push(k));
   const order = (c) => (cats.indexOf(c) + 1 || (c === "Cases" ? 50 : 99));
   const load = loadCheck(j, db.inventory, vehicleList());
   let units = 0;
   const rows = Object.entries(byCat)
     .sort(([a], [b]) => order(a) - order(b) || a.localeCompare(b))
     .map(([cat, lines]) => {
-      const count = lines.reduce((n, k) => n + (Number(k.qty) || 0) + kit.filter((x) => x.accessoryOf === k.item && !k.accessoryOf).reduce((m, x) => m + (Number(x.qty) || 0), 0), 0);
+      const count = lines.reduce((n, k) => n + k.qty, 0);
       units += count;
       return (
         `<tr class="cat"><td colspan="6">${esc(cat)} <span class="muted">· ${lines.length} line${lines.length > 1 ? "s" : ""}, ${count} item${count > 1 ? "s" : ""}</span></td></tr>` +
@@ -114,22 +112,13 @@ function printJob(id) {
               issue = short.find((x) => x.name === k.item);
             const details = [
               !inv.has(k.item) ? "<b>Hired in / not in stock</b>" : "",
-              k.package ? "Part of " + esc(k.package) + " package" : "",
+              k.from.length > 1 ? k.from.map((x) => `${x.qty} ${esc(x.where)}`).join(", ") : k.from[0].where === "on its own" ? "" : esc(k.from[0].where[0].toUpperCase() + k.from[0].where.slice(1)),
               i.inCase ? "Packed inside another case" : i.lengthCm ? `Case ${i.lengthCm}×${i.widthCm}×${i.heightCm} cm` : "",
               i.stackable === false ? "Don't stack on" : "",
               i.notes ? esc(i.notes) : "",
               issue ? `<span class="warn">SHORT ${issue.short}: cross-hire needed</span>` : "",
             ].filter(Boolean).join(" · ");
-            const acc = k.accessoryOf
-              ? ""
-              : kit
-                  .filter((x) => x.accessoryOf === k.item)
-                  .map((x) => {
-                    const ai = inv.get(x.item) || {};
-                    return `<tr class="acc"><td class="box"><i></i></td><td class="box"><i></i></td><td class="num">${x.qty}</td><td>↳ ${esc(x.item)}</td><td class="muted">Accessory of ${esc(k.item)}</td><td class="num">${hasNum(ai.weightKg) ? kg(ai.weightKg * x.qty) : ""}</td></tr>`;
-                  })
-                  .join("");
-            return `<tr><td class="box"><i></i></td><td class="box"><i></i></td><td class="num"><b>${k.qty}</b></td><td><b>${esc(k.item)}</b></td><td>${details}</td><td class="num">${hasNum(i.weightKg) ? kg(i.weightKg * k.qty) : ""}</td></tr>${acc}`;
+            return `<tr><td class="box"><i></i></td><td class="box"><i></i></td><td class="num"><b>${k.qty}</b></td><td><b>${esc(k.item)}</b></td><td>${details}</td><td class="num">${hasNum(i.weightKg) ? kg(i.weightKg * k.qty) : ""}</td></tr>`;
           })
           .join("")
       );

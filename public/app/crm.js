@@ -22,7 +22,7 @@ function crm() {
   }
   return panel(
     "Contacts",
-    form(
+    addForm("client", "+ Add contact", form(
       [
         { name: "name", label: "Contact name" },
         { name: "company", label: "Company", required: false },
@@ -32,7 +32,7 @@ function crm() {
       ],
       "addClient",
       "Add contact",
-    ) +
+    )) +
       `<input class="field" placeholder="Search contacts..." oninput="filterContacts(this.value)"><div id="contactsList">${contactsList("")}</div>`,
   );
 }
@@ -113,6 +113,7 @@ function deleteClient(id) {
 function addClient(e) {
   e.preventDefault();
   db.clients.push({ id: uid(), ...data(e) });
+  formsOpen.delete("client");
   save();
   render();
 }

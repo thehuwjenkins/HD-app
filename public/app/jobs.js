@@ -1,20 +1,17 @@
-// One kit line in the job editor.
+// One kit line in the job editor: name, quantity, price, total. Crew also have how long they're needed.
 function kitLine(k, n) {
-  return (
-          `<div data-n="${n}" class="kit-line ${isCrewLine(k) ? "crew" : ""} ${k.accessoryOf ? "accessory" : ""}"><div class="kit-line-head"><div><b>${k.accessoryOf ? "↳ " : ""}${esc(k.item)}</b><span class="muted">${isCrewLine(k) ? "Crew" : k.accessoryOf ? "Accessory of " + esc(k.accessoryOf) : esc(k.category || "Audio")}${k.package ? " · in " + esc(k.package) : ""}${k.included ? " · included free" : ""}</span></div><b class="kit-line-total money-only">${money(lineTotal(k))}</b><button class="kit-x" type="button" onclick="removeKit(${n})" aria-label="Remove ${esc(k.item)}">×</button></div>
-          <div class="kit-line-fields">${
-            isCrewLine(k)
-              ? `<label><span class="muted">Crew</span><input class="field" type="number" min="1" value="${k.qty}" onchange="setKitField(${n},'qty',this.value)"></label><label><span class="muted">How long</span><span class="time-unit"><input class="field" type="number" min="0.5" step="0.5" value="${Number(k.time) || 1}" onchange="setKitField(${n},'time',this.value)"><select class="field" onchange="setKitField(${n},'unit',this.value)"><option value="day" ${k.unit !== "hour" ? "selected" : ""}>days</option><option value="hour" ${k.unit === "hour" ? "selected" : ""}>hours</option></select></span></label><label class="money-only"><span class="muted">Rate per ${k.unit === "hour" ? "hour" : "day"} (£)</span><input class="field" type="number" min="0" step="0.01" value="${Number(k.price) || 0}" onchange="setKitField(${n},'price',this.value)"></label>`
-              : `<label><span class="muted">Qty</span><input class="field" type="number" min="1" value="${k.qty}" onchange="setKitField(${n},'qty',this.value)"></label><label class="money-only"><span class="muted">Unit price (£)</span><input class="field" type="number" min="0" step="0.01" value="${Number(k.price) || 0}" onchange="setKitField(${n},'price',this.value)"></label>`
-          }</div></div>`
-  );
+  const crew = isCrewLine(k), name = esc(k.item);
+  const num = (field, value, label, extra) => `<input class="field" type="number" ${extra} value="${value}" aria-label="${label}, ${name}" onchange="setKitField(${n},'${field}',this.value)">`;
+  return `<div data-n="${n}" class="kit-line ${crew ? "crew" : ""} ${k.accessoryOf ? "accessory" : ""}"><div class="kl-name"><b>${k.accessoryOf ? "↳ " : ""}${name}</b>${k.included ? '<span class="muted">Included free</span>' : k.external && !crew ? '<span class="muted">Special order</span>' : ""}</div>
+    <div class="kl-qty">${num("qty", Number(k.qty) || 1, crew ? "Number of crew" : "Quantity", 'min="1"')}${crew ? `<span class="time-unit">${num("time", Number(k.time) || 1, "How long", 'min="0.5" step="0.5"')}<select class="field" aria-label="Days or hours, ${name}" onchange="setKitField(${n},'unit',this.value)"><option value="day" ${k.unit !== "hour" ? "selected" : ""}>days</option><option value="hour" ${k.unit === "hour" ? "selected" : ""}>hours</option></select></span>` : ""}</div>
+    <div class="kl-price money-only">${num("price", Number(k.price) || 0, crew ? "Rate (£)" : "Price each (£)", 'min="0" step="0.01"')}</div><b class="kit-line-total money-only">${money(lineTotal(k))}</b><button class="kit-x" type="button" onclick="removeKit(${n})" aria-label="Remove ${name}">×</button></div>`;
 }
 // Packages show as one line (with their total) that opens to show and edit what's inside.
 const pkgOpen = new Set();
 // "This job" in department sections (Audio, Visual, Lighting…), each with its count and subtotal.
 // Accessories stay under their main item; packages get their own section; crew go under Crew.
 function kitRows() {
-  if (!draftKit.length) return '<p class="hint">Add equipment from the list, add a package, or add crew. Items are sorted into their department here.</p>';
+  if (!draftKit.length) return '<p class="hint">Search for equipment or packages above, or add crew. Items are sorted into their department here.</p>';
   const rows = draftKit.map((k, n) => [k, n]);
   const isMain = (k) => !k.accessoryOf || !draftKit.some((m) => m.item === k.accessoryOf && !m.accessoryOf && !m.pkg);
   const accOf = (k) => rows.filter(([x]) => x.accessoryOf === k.item && !x.pkg && !isMain(x));
@@ -45,12 +42,12 @@ function kitRows() {
           const lines = rows.filter(([x]) => x.pkg === pkg),
             name = lines[0][0].package;
           const units = lines.reduce((s, [x]) => s + (Number(x.qty) || 0), 0);
-          return `<details class="pkg-line" ${pkgOpen.has(pkg) ? "open" : ""} ontoggle="this.open ? pkgOpen.add(${pkg}) : pkgOpen.delete(${pkg})"><summary><div><b>${esc(name)}</b><span class="muted">${esc(lines.map(([x]) => x.qty + " × " + x.item + (x.included ? " (free)" : "")).join(", "))} · tap to see</span></div><b class="kit-line-total money-only">${money(lines.reduce((s, [x]) => s + lineTotal(x), 0))}</b><button class="kit-x" type="button" onclick="event.preventDefault();removePackageFromJob(${pkg})" aria-label="Remove ${esc(name)}">×</button></summary>${lines.map(([x, i]) => kitLine(x, i)).join("")}</details>`;
+          return `<details class="pkg-line" ${pkgOpen.has(pkg) ? "open" : ""} ontoggle="this.open ? pkgOpen.add(${pkg}) : pkgOpen.delete(${pkg})"><summary><div><b>${esc(name)}</b><span class="muted">${units} item${units === 1 ? "" : "s"} · tap to see</span></div><b class="kit-line-total money-only">${money(lines.reduce((s, [x]) => s + lineTotal(x), 0))}</b><button class="kit-x" type="button" onclick="event.preventDefault();removePackageFromJob(${pkg})" aria-label="Remove ${esc(name)}">×</button></summary>${lines.map(([x, i]) => kitLine(x, i)).join("")}</details>`;
         })
         .join(""),
     );
   }
-  return html;
+  return `<div class="kit-cols muted" aria-hidden="true"><span>Item</span><span>Qty</span><span class="money-only">Price £</span><span class="money-only">Total</span><span></span></div>` + html;
 }
 function removePackageFromJob(pkg) {
   draftKit = draftKit.filter((k) => k.pkg !== pkg);
@@ -80,15 +77,15 @@ function jobEditor() {
   </section></details>
   <section class="jw-quote panel"><div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Quote</h3><span class="muted" id="kitCount"></span></div>
     ${me.money ? `<div class="quote-style-bar"><span class="muted">Client sees</span><div class="seg" role="radiogroup" aria-label="Quote layout">${QUOTE_STYLES.map(([v, , short]) => `<label><input type="radio" name="quoteStyle" value="${v}" ${v === (j.quoteStyle || db.company?.quoteStyle || "category") ? "checked" : ""}><span>${esc(short)}</span></label>`).join("")}</div><button type="button" class="btn small secondary" onclick="previewQuote()">👁 View quote</button></div>` : ""}
-    <button type="button" class="kit-search-bar" onclick="openKitBrowser()"><span aria-hidden="true">🔍</span> Search or browse equipment to add to the quote…</button>
-    <div class="toolbar jw-extras"><select class="field" id="packagePick" style="max-width:260px" onchange="this.value&&addSelectedPackage()"><option value="">+ Add a package (one click)…</option>${db.packages.map((p) => `<option value="${p.id}">${esc(p.name)}${me.money ? " · " + money(packagePricing(p, db.inventory).price) : ""}</option>`).join("")}</select><button class="btn small secondary" type="button" onclick="addCrewLine()">+ Crew</button><button class="btn small secondary" type="button" onclick="addCustomLine()">+ Custom line</button></div>
+    <button type="button" class="kit-search-bar" onclick="openKitBrowser()"><span aria-hidden="true">🔍</span> Search equipment and packages to add…</button>
+    <div class="toolbar jw-extras"><button class="btn small secondary" type="button" onclick="addCrewLine()">+ Crew</button><button class="btn small secondary" type="button" onclick="addCustomLine()">+ Custom line</button></div>
     <div id="kitRows">${kitRows()}</div>
   </section>
   <div class="kit-modal" id="kitModal" hidden onclick="if(event.target===this)closeKitBrowser()"><div class="kit-modal-box panel" role="dialog" aria-label="Add equipment">
-    <div class="kit-modal-head"><div><h3 style="margin:0">Add equipment</h3><span class="muted" id="kitDatesNote"></span></div><button type="button" class="kit-x" onclick="closeKitBrowser()" aria-label="Close">×</button></div>
-    <div class="toolbar"><input class="field" style="flex:1;min-width:180px" id="kitSearch" autocomplete="off" placeholder="Type what you need, e.g. Nexo, XLR, SQ5, or scroll the list" oninput="searchKit(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(event.ctrlKey||event.metaKey)addPicked()}"><select class="field" style="max-width:210px" id="kitCategory" aria-label="Filter equipment by category" onchange="searchKit($('kitSearch').value)"><option value="">All categories</option>${inventoryCats().map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
+    <div class="kit-modal-head"><div><h3 style="margin:0">Add equipment and packages</h3><span class="muted" id="kitDatesNote"></span></div><button type="button" class="kit-x" onclick="closeKitBrowser()" aria-label="Close">×</button></div>
+    <div class="toolbar"><input class="field" style="flex:1;min-width:180px" id="kitSearch" autocomplete="off" placeholder="Type what you need, e.g. Nexo, XLR, SQ5, or scroll the list" oninput="searchKit(this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();if(event.ctrlKey||event.metaKey)addPicked()}"><select class="field" style="max-width:210px" id="kitCategory" aria-label="Filter equipment by category" onchange="searchKit($('kitSearch').value)"><option value="">All categories</option>${db.packages.length ? "<option>Packages</option>" : ""}${inventoryCats().map((c) => `<option>${esc(c)}</option>`).join("")}</select></div>
     <div id="kitResults" class="kit-modal-list"></div>
-    <div class="kit-modal-foot"><span class="muted" id="kitPickSummary"></span><button type="button" class="btn small ghost" id="kitPickClear" hidden onclick="clearPicks()">Clear</button><button type="button" class="btn secondary" onclick="closeKitBrowser()">Close</button><button type="button" class="btn" id="kitPickAdd" disabled onclick="addPicked()">Add to quote</button></div>
+    <div class="kit-modal-foot"><span class="muted" id="kitPickSummary"></span><button type="button" class="btn small ghost" id="kitPickClear" hidden onclick="clearPicks()">Clear</button><button type="button" class="btn secondary" id="kitPickMore" disabled onclick="addPicked(true)">Add and keep searching</button><button type="button" class="btn" id="kitPickAdd" disabled onclick="addPicked()">Add to quote</button></div>
   </div></div>
   <section class="jw-list"><div class="panel jw-sticky"><h3>Totals</h3>
     <div class="money-only job-money"><label><span class="muted">Discount (£)</span><input class="field" type="number" name="discount" min="0" step="0.01" value="${Number(j.discount) || 0}" oninput="refreshKit()"></label><label><span class="muted">Discount %</span><input class="field" type="number" name="discountPct" min="0" max="100" step="0.5" value="${jobDefault(j, "discountPct")}" oninput="refreshKit()"></label><label><span class="muted">Deposit %</span><input class="field" type="number" name="depositPct" min="0" max="100" step="5" value="${jobDefault(j, "depositPct")}"></label></div>
@@ -103,6 +100,16 @@ function draftJob() {
   const j = db.jobs.find((x) => x.id === editingJob) || {};
   return { ...j, id: editingJob ?? -1, start: f?.elements.start?.value || j.start || "", end: f?.elements.end?.value || j.end || "", kit: draftKit };
 }
+// How many of a package are free on the job's dates: as many as its scarcest item allows, after what's already on the job.
+function packageFreeFor(p, job) {
+  if (p.keepTogether) return shortages({ ...job, kit: [{ item: "", qty: 1, kept: true, pkgId: p.id }] }, db).length || draftKit.some((k) => String(k.pkgId) === String(p.id)) ? 0 : 1;
+  const need = new Map();
+  for (const x of packageLines(p)) need.set(x.item.name, (need.get(x.item.name) || 0) + x.qty);
+  const left = [...need].map(([name, qty]) => Math.floor((freeFor(job, db, name) - draftKit.filter((k) => k.item === name && !k.kept).reduce((n, k) => n + (Number(k.qty) || 0), 0)) / qty));
+  return left.length ? Math.max(0, Math.min(...left)) : 0;
+}
+const kbFree = (left, dated) => `<span class="kb-free ${left < 0 ? "short" : left === 0 ? "none" : ""}" title="${dated ? "Free on this job's dates" : "Not booked out right now (set dates to check them)"}">${left < 0 ? `${-left} short` : `${left} ${dated ? "free" : "available"}`}</span>`;
+const kbPick = (id, name, pick) => { const k = typeof id === "string" ? `'${id}'` : id; return `<div class="kb-add"><button type="button" class="kb-step" onclick="pickKit(${k},-1)" aria-label="One fewer ${esc(name)}">−</button><input class="field" type="number" min="0" value="${pick || ""}" placeholder="0" id="kbq_${id}" oninput="setPick(${k},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();$('kitSearch').focus();$('kitSearch').select()}" aria-label="How many ${esc(name)}"><button type="button" class="kb-step" onclick="pickKit(${k},1)" aria-label="One more ${esc(name)}">+</button></div>`; };
 function kitResults(q) {
   const cat = document.getElementById("kitCategory")?.value || "";
   const job = draftJob();
@@ -110,9 +117,18 @@ function kitResults(q) {
   const found = db.inventory
     .filter((i) => { const hay = (i.name + " " + (i.category || "")).toLowerCase(); return String(q).toLowerCase().split(/\s+/).filter(Boolean).every((w) => hay.includes(w)) && (!cat || i.category === cat); })
     .sort((a, b) => (a.category || "").localeCompare(b.category || "") || a.name.localeCompare(b.name));
+  const words = String(q).toLowerCase().split(/\s+/).filter(Boolean);
+  const pkgs = !cat || cat === "Packages" ? db.packages.filter((p) => words.every((x) => (p.name + " package").toLowerCase().includes(x))) : [];
+  const pkgRows = pkgs.map((p) => {
+    const key = "p" + p.id, pick = kitPick.get(key) || 0, left = packageFreeFor(p, job), lines = packageLines(p);
+    const onJob = new Set(draftKit.filter((k) => String(k.pkgId) === String(p.id)).map((k) => k.pkg)).size;
+    return `<div class="kb-row ${onJob ? "on-job" : ""} ${pick ? "picked" : ""}" id="kbr_${key}" onclick="if(!event.target.closest('.kb-add'))pickKit('${key}',1)"><div class="kb-name"><b>${esc(p.name)}</b><span class="muted">${me.money ? money(packagePricing(p, db.inventory).price) + " · " : ""}${esc(packageSummaryName(lines))}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
+      ${kbFree(left, dated)}${kbPick(key, p.name, pick)}</div>`;
+  }).join("");
+  if (!found.length && pkgRows) return `<div class="kit-browser"><div class="kb-cat">Packages</div>${pkgRows}</div>`;
   if (!found.length) return `<p class="empty">${db.inventory.length ? "No equipment matches." : "No equipment yet: add it under Inventory."}</p>`;
   let lastCat = null;
-  return `<div class="kit-browser">${found
+  return `<div class="kit-browser">${pkgRows ? `<div class="kb-cat">Packages</div>${pkgRows}` : ""}${found
     .map((i) => {
       const onJob = draftKit.filter((k) => k.item === i.name).reduce((n, k) => n + (Number(k.qty) || 0), 0);
       const free = freeFor(job, db, i.name);
@@ -120,8 +136,7 @@ function kitResults(q) {
       const head = i.category !== lastCat ? `<div class="kb-cat">${esc((lastCat = i.category) || "Other")}</div>` : "";
       const pick = kitPick.get(i.id) || 0;
       return `${head}<div class="kb-row ${onJob ? "on-job" : ""} ${pick ? "picked" : ""}" id="kbr_${i.id}" onclick="if(!event.target.closest('.kb-add'))pickKit(${i.id},1)"><div class="kb-name"><b>${esc(i.name)}</b><span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}${i.accessories?.length ? " · with accessories" : ""}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
-        <span class="kb-free ${left < 0 ? "short" : left === 0 ? "none" : ""}" title="${dated ? "Free on this job's dates" : "Not booked out right now (set dates to check them)"}">${left < 0 ? `${-left} short` : `${left} ${dated ? "free" : "available"}`}</span>
-        <div class="kb-add"><button type="button" class="kb-step" onclick="pickKit(${i.id},-1)" aria-label="One fewer ${esc(i.name)}">−</button><input class="field" type="number" min="0" value="${pick || ""}" placeholder="0" id="kbq_${i.id}" oninput="setPick(${i.id},this.value)" onkeydown="if(event.key==='Enter'){event.preventDefault();$('kitSearch').focus();$('kitSearch').select()}" aria-label="How many ${esc(i.name)}"><button type="button" class="kb-step" onclick="pickKit(${i.id},1)" aria-label="One more ${esc(i.name)}">+</button></div></div>`;
+        ${kbFree(left, dated)}${kbPick(i.id, i.name, pick)}</div>`;
     })
     .join("")}</div>`;
 }
@@ -179,17 +194,31 @@ function pickSummary() {
     btn.disabled = !lines;
     btn.textContent = lines ? `Add ${n} to quote` : "Add to quote";
   }
+  if ($("kitPickMore")) $("kitPickMore").disabled = !lines;
   if (clr) clr.hidden = !lines;
 }
 function clearPicks() {
   kitPick.clear();
   refreshKitResults();
 }
-function addPicked() {
+// keep = add these and carry on searching.
+function addPicked(keep = false) {
   if (!kitPick.size) return;
-  const added = [...kitPick].map(([id, qty]) => [db.inventory.find((x) => x.id === id), qty]).filter(([i]) => i);
+  const picks = [...kitPick], total = picks.reduce((n, [, qty]) => n + qty, 0);
   kitPick.clear();
-  for (const [i, qty] of added) addKitById(i.id, qty);
+  const added = [];
+  for (const [id, qty] of picks) {
+    if (String(id).startsWith("p")) { addPackageById(String(id).slice(1), qty); continue; }
+    const i = db.inventory.find((x) => x.id === id);
+    if (i) { addKitById(i.id, qty); added.push([i, qty]); }
+  }
+  if (keep) {
+    refreshKitResults();
+    $("kitSearch").value = "";
+    searchKit("");
+    $("kitSearch").focus();
+    return toast(`${total} added to the quote. Carry on, or close when you're done.`);
+  }
   closeKitBrowser();
   // Show what came in without moving the page.
   const names = new Set(added.map(([i]) => i.name));
@@ -364,13 +393,13 @@ function filteredJobs() {
 }
 function refreshJobList() {
   $("jobList").innerHTML = jobList();
-  $("jobTiles").innerHTML = jobTiles();
 }
+// Totals for the active jobs, shown at the top of the Money view.
 function jobTiles() {
-  const shown = filteredJobs(), list = shown.flatMap(jobFamily); // money counts every quote on the job
+  const shown = jobsIn("active"), list = shown.flatMap(jobFamily).filter((j) => !j.lostAt); // money counts every quote on the job
   const items = list.reduce((n, j) => n + (j.kit || []).filter((k) => !isCrewLine(k)).reduce((m, k) => m + (Number(k.qty) || 0), 0), 0);
   const tile = (l, v) => `<div><span class="muted">${l}</span><b>${v}</b></div>`;
-  return `<div class="job-tiles">${tile("Jobs", shown.length)}${tile("Items", items)}${me.money ? tile("Value", money(list.reduce((s, j) => s + quoteSummary(j, payOpts()).gross, 0))) + tile("Amount due", money(list.filter((j) => j.invoiceNo).reduce((s, j) => s + payStatus(j).due, 0))) : ""}</div>`;
+  return `<div class="job-tiles">${tile("Active jobs", shown.length)}${tile("Items on them", items)}${tile("Value", money(list.reduce((s, j) => s + quoteSummary(j, payOpts()).gross, 0)))}${tile("Amount due", money(list.filter((j) => j.invoiceNo).reduce((s, j) => s + payStatus(j).due, 0)))}</div>`;
 }
 // Spreadsheet of the jobs currently shown.
 function exportJobsCsv() {
@@ -396,11 +425,38 @@ function jobs() {
   const open = openJobId && db.jobs.find((j) => j.id === openJobId);
   if (open) return jobPage(open);
   openJobId = null;
-  const tabsRow = [["active", "Active"], ["upcoming", "Upcoming"], ["late", "Late"], ["past", "Dates passed"], ["shortage", "With shortage"], ["all", "All"]];
-  return `<div class="panel jobs-page"><div class="jobs-head"><h2 style="margin:0">Jobs</h2><input class="field" placeholder="Search jobs, clients, venues…" value="${esc(jobQuery)}" oninput="jobQuery=this.value;refreshJobList()"><select class="field" aria-label="Stage" onchange="jobFilter=this.value;render()">${[["active", "Active (not finished)"], ["upcoming", "Upcoming (today on)"], ["all", "All jobs"], ["late", "Late returns"], ["past", "Dates passed"], ["shortage", "With shortage"], ...(me.money ? [["unpaid", "Invoices unpaid"]] : []), ...STAGES.map((s) => [s, STAGE_LABELS[s]])].map(([v, l]) => `<option value="${v}" ${v === jobFilter ? "selected" : ""}>${l} (${jobsIn(v).length})</option>`).join("")}</select>${me.money ? `<select class="field" aria-label="Payment status" onchange="jobPay=this.value;refreshJobList()"><option value="">Any payment status</option>${["Not invoiced", ...PAYMENT_STATUSES.filter((x) => x !== "No charge")].map((v) => `<option ${v === jobPay ? "selected" : ""}>${v}</option>`).join("")}</select>` : ""}${canWrite("jobs") && db.jobTemplates.length ? `<select class="field" style="max-width:240px" aria-label="New job from a template" onchange="if(this.value)newJobFromTemplate(Number(this.value))"><option value="">New job from template…</option>${db.jobTemplates.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select>` : ""}${canWrite("jobs") ? `<button class="btn" onclick="newJob()">+ New job</button>` : ""}</div>
-    <div class="job-tabs" role="tablist">${tabsRow.map(([v, l]) => `<button role="tab" class="${v === jobFilter ? "active" : ""}" aria-selected="${v === jobFilter}" onclick="jobFilter='${v}';render()">${l} <span>${jobsIn(v).length}</span></button>`).join("")}<button class="btn small secondary" style="margin-left:auto" onclick="exportJobsCsv()">Export CSV</button></div>
-    <div id="jobTiles">${jobTiles()}</div>${templateList()}<div id="jobList" class="job-cards">${jobList()}</div></div>`;
+  const names = { active: "Active", upcoming: "Upcoming", late: "Late", past: "Dates passed", shortage: "With shortage", all: "All", unpaid: "Unpaid", ...STAGE_LABELS };
+  // Late, passed and short only show when there are some. A stage opened from the Board gets its own tab while it's in use.
+  const count = Object.fromEntries(["active", "upcoming", "late", "past", "shortage", "all", jobFilter].map((v) => [v, jobsIn(v).length]));
+  const tabsRow = Object.keys(count).filter((v) => ["active", "upcoming", "all", jobFilter].includes(v) || count[v]);
+  const templates = canWrite("jobs") && db.jobTemplates.length;
+  return `<div class="panel jobs-page"><div class="jobs-head"><input class="field" aria-label="Search jobs" placeholder="Search jobs, clients, venues…" value="${esc(jobQuery)}" oninput="jobQuery=this.value;refreshJobList()">${canWrite("jobs") ? `<button class="btn" onclick="newJob()">+ New job</button>` : ""}
+    <details class="actions-menu jobs-more"><summary class="btn secondary">More ▾</summary><div class="menu" onclick="if(event.target.closest('button'))this.parentElement.open=false">
+      ${me.money ? `<label class="menu-field"><span class="muted">Payment status</span><select class="field" onchange="jobPay=this.value;render()"><option value="">Any</option>${["Not invoiced", ...PAYMENT_STATUSES.filter((x) => x !== "No charge")].map((v) => `<option ${v === jobPay ? "selected" : ""}>${v}</option>`).join("")}</select></label>` : ""}
+      ${templates ? `<label class="menu-field"><span class="muted">New job from template</span><select class="field" onchange="if(this.value)newJobFromTemplate(Number(this.value))"><option value="">Choose…</option>${db.jobTemplates.map((t) => `<option value="${t.id}">${esc(t.name)}</option>`).join("")}</select></label>` : ""}
+      <button class="btn small secondary" onclick="setJobsView(!jobCards)">${jobCards ? "Show as rows" : "Show as cards"}</button><button class="btn small secondary" onclick="exportJobsCsv()">Export CSV</button></div></details></div>
+    <div class="job-tabs" role="tablist">${tabsRow.map((v) => `<button role="tab" class="${v === jobFilter ? "active" : ""}" aria-selected="${v === jobFilter}" onclick="jobFilter='${v}';render()">${names[v]} <span>${count[v]}</span></button>`).join("")}${jobPay && me.money ? `<button class="chip" onclick="jobPay='';render()">${esc(jobPay)} ×</button>` : ""}</div>
+    <div id="jobList" class="${jobCards ? "job-cards" : "job-rows"}">${jobList()}</div>${templateList()}</div>`;
 }
+// Rows by default; the fuller cards are still there under More, remembered on this device.
+let jobCards = false;
+try { jobCards = localStorage.getItem("hq-jobs-view") === "cards"; } catch {}
+function setJobsView(cards) {
+  jobCards = cards;
+  try { localStorage.setItem("hq-jobs-view", cards ? "cards" : "rows"); } catch {}
+  render();
+}
+function jobRowLine(j) {
+  const invoiced = jobFamily(j).filter((q) => q.invoiceNo && !q.lostAt), due = me.money ? invoiced.reduce((s, q) => s + payStatus(q).due, 0) : 0;
+  const n = nextStep(j), short = ["enquiry", "quote", "booked", "out"].includes(stageOf(j)) && !j.lostAt ? jobShortages(j).length : 0;
+  return `<div class="job-row" data-stage="${stageOf(j)}" onclick="if(!event.target.closest('a,button'))openJob(${j.id})">
+    <div class="jr-main"><a href="#" class="job-title" onclick="openJob(${j.id});return false"><b>${esc(j.title)}</b></a><span class="muted">${esc(j.client || "No client")}</span></div>
+    <span class="jr-dates">${j.invoiceOnly ? esc(j.invoiceNo || "") : esc(jobDays(j) ? shortRange(j) : "Dates not set")}</span>
+    <span class="jr-status">${stageTag(j)}${isLate(j) ? ' <span class="tag danger-tag">Late</span>' : ""}${short ? ` <span class="tag warning">${short} short</span>` : ""}</span>
+    ${me.money ? `<span class="jr-due">${due ? `<b>${money(due)}</b> <span class="muted">due</span>` : invoiced.length ? '<span class="muted">Paid</span>' : ""}</span>` : ""}
+    <span class="jr-next">${n ? `<button class="btn small secondary" onclick="${n.fn}">${n.label}</button>` : ""}</span></div>`;
+}
+const shortRange = (j) => { const [a, b] = jobDays(j), f = (d) => fmtDay(d, { day: "numeric", month: "short" }); return b && b !== a ? f(a) + " – " + f(b) : f(a); };
 // The jobs in a Jobs-list filter: a stage, "active", "all" or "late". Uses the same stage the workflow sets.
 function jobsIn(filter) {
   const today = todayKey();
@@ -420,6 +476,7 @@ function jobsIn(filter) {
 function jobList() {
   const list = filteredJobs();
   if (!list.length) return db.jobs.length ? '<p class="empty">No jobs match.</p>' : '<p class="empty">Create your first job and add its equipment list.</p>';
+  if (!jobCards) return list.map(jobRowLine).join("");
   return list
     .map((j) => {
       const issues = jobShortages(j);
@@ -512,7 +569,7 @@ function saveJob(e) {
       return;
     }
     const short = shortages(proposed, db);
-    if (short.length) setTimeout(() => toast(`Saved with a shortage: ${short.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")}. Source ${short.length > 1 ? "them" : "it"} elsewhere.`), 50);
+    if (short.length) setTimeout(() => toast(`Saved. ${short.length} item${short.length === 1 ? " is" : "s are"} short: tap “Sort” on the job to say where ${short.length === 1 ? "it's" : "they're"} coming from.`), 50);
   }
   // Changing the Stage box runs the same workflow step as the next-step buttons (dates stamped, invoice
   // created when booked), and the linked event plan picks up the new name, dates and venue.
@@ -563,6 +620,13 @@ function allShortages() {
     jobShortages(j).map((s) => ({ ...s, job: j.title, jobId: j.id, start: j.start, end: j.end })),
   );
 }
+// Shortages that matter now: jobs still to happen or under way. Booked ones come first and are the only ones counted in the menu.
+const isBookedJob = (j) => ["booked", "out"].includes(stageOf(j));
+const openShortages = () => {
+  const today = todayKey(), live = new Set(db.jobs.filter((j) => !j.lostAt && !j.invoiceOnly && ["enquiry", "quote", "booked", "out"].includes(stageOf(j)) && ((jobDays(j)?.[1] || jobDays(j)?.[0] || "9") >= today || stageOf(j) === "out")).map((j) => j.id));
+  return allShortages().filter((s) => live.has(s.jobId));
+};
+const bookedShortages = () => openShortages().filter((s) => isBookedJob(db.jobs.find((j) => j.id === s.jobId)));
 function deleteJob(id) {
   const j = db.jobs.find((x) => x.id === id);
   if (!j) return;
@@ -591,7 +655,7 @@ function duplicateJob(id) {
   let j = db.jobs.find((j) => j.id === id);
   if (!j) return;
   // A fresh enquiry: same kit and details, but none of the original's quote, acceptance or invoice.
-  const { lostAt, clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
+  const { pickPrintedAt, lostAt, clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
   let copy = {
     ...rest,
     booking: "Draft",

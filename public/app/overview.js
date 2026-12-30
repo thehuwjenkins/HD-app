@@ -1,4 +1,4 @@
-// Overview: one next action, four cards, the pipeline at a glance, this week and tasks due.
+// Home: the next action, today and this week, what needs attention, and tasks.
 function overviewFacts() {
   const today = todayKey(),
     wkFrom = weekStart(today),
@@ -33,29 +33,33 @@ function overviewFacts() {
   return { today, wkFrom, wkTo, byStage, week, short, open, overdue, dueSoon, quotes, toInvoice, shouldBeOut, upcoming, thisWeek, nextWeek, awaitingReply, quotesToSend, invoicesToSend, unpaid, overdueInvoices };
 }
 
-// The single most useful thing to do next.
+// The single most useful thing to do next: today's jobs, invoices to send, overdue money, shortages on booked jobs,
+// quotes to chase, then shortages on jobs that aren't booked.
 function nextAction(f) {
-  const n = (x, one, many) => (x === 1 ? one : many.replace("#", x));
-  const late = lateReturns();
-  if (late.length)
-    return [`Late return: ${esc(late[0].j.title)} (${lateText(late[0])})`, `${late[0].items} item${late[0].items === 1 ? "" : "s"} not booked back in.${late.length > 1 ? " " + (late.length - 1) + " more late return" + (late.length > 2 ? "s" : "") + "." : ""} Kit counts as out until it's booked in.`, "Book in", `openBooking(${late[0].j.id},'in')`];
-  const accepted0 = db.jobs.filter((j) => j.acceptedAt && stageOf(j) === "quote");
-  if (f.overdueInvoices.length)
-    return [`Invoice ${esc(f.overdueInvoices[0].invoiceNo)} is overdue`, `${esc(f.overdueInvoices[0].title)} · ${money(jobValue(f.overdueInvoices[0]))}${f.overdueInvoices.length > 1 ? ` · ${f.overdueInvoices.length - 1} more overdue` : ""}. Chase it, or mark it paid.`, "Mark as paid", `markPaid(${f.overdueInvoices[0].id})`];
-  const accepted = accepted0;
-  if (accepted.length)
-    return [`${esc(accepted[0].acceptedBy || "The client")} accepted the quote for ${esc(accepted[0].title)}`, esc(accepted[0].needsBooking || "It needs booking."), "Book it", `acceptJob(${accepted[0].id})`];
-  if (f.short.length)
-    return [`Sort kit for ${esc(f.short[0].job.title)}`, `${f.short[0].issues.map((i) => esc(i.name) + " short by " + i.short).join(", ")}${f.short.length > 1 ? ` · ${f.short.length - 1} more job(s) short` : ""}`, "Plan cross-hire", "go('Cross-hire')"];
-  if (f.overdue.length)
-    return [`Overdue: ${esc(f.overdue[0].title)}`, n(f.overdue.length, "1 task is past its due date.", "# tasks are past their due date."), "Open tasks", "goWorkday()"];
-  if (f.shouldBeOut.length)
-    return [`Has ${esc(f.shouldBeOut[0].title)} gone out?`, "It started on " + fmtDay(jobDays(f.shouldBeOut[0])[0]) + " but is still marked Booked.", "Open board", "go('Pipeline')"];
-  if (f.toInvoice.length)
-    return [n(f.toInvoice.length, "Invoice 1 returned job", "Invoice # returned jobs"), f.toInvoice.map((j) => esc(j.title)).slice(0, 3).join(", "), "Open board", "go('Pipeline')"];
-  if (f.quotes.length)
-    return [n(f.quotes.length, "Chase 1 outstanding quote", "Chase # outstanding quotes"), money(f.quotes.reduce((s, j) => s + jobValue(j), 0)) + " waiting on a decision.", "Open board", "go('Pipeline')"];
-  return canWrite("jobs") ? ["You're all caught up", "Nothing urgent. Add the next enquiry when it comes in.", "New job", "newJob()"] : ["You're all caught up", "Nothing urgent right now.", "Events", "go('Events')"];
+  const t = (j) => esc(j.title), more = (n, what) => (n > 1 ? ` · ${n - 1} more ${what}` : "");
+  const w = canWrite("jobs"), late = lateReturns();
+  if (w && late.length) return [`Late return: ${t(late[0].j)} (${lateText(late[0])})`, `${late[0].items} item${late[0].items === 1 ? "" : "s"} not booked back in${more(late.length, "late")}. Kit counts as out until it's booked in.`, "Book in", `openBooking(${late[0].j.id},'in')`];
+  const out = f.byStage.booked.filter((j) => jobDays(j)?.[0] === f.today), back = f.byStage.out.filter((j) => jobDays(j)?.[1] === f.today);
+  if (w && out.length) return [`Going out today: ${t(out[0])}`, esc([fmtRange(out[0]), out[0].venue].filter(Boolean).join(" · ")) + more(out.length, "going out"), "Book out", `openBooking(${out[0].id},'out')`];
+  if (w && back.length) return [`Due back today: ${t(back[0])}`, esc([fmtRange(back[0]), back[0].venue].filter(Boolean).join(" · ")) + more(back.length, "due back"), "Book in", `openBooking(${back[0].id},'in')`];
+  const accepted = f.byStage.quote.filter((j) => j.acceptedAt);
+  if (w && accepted.length) return [`${esc(accepted[0].acceptedBy || "The client")} accepted the quote for ${t(accepted[0])}`, esc(accepted[0].needsBooking || "It needs booking."), "Book it", `acceptJob(${accepted[0].id})`];
+  const chase = me.owner ? followUps(f.today) : [], pick = (...why) => chase.filter((x) => why.includes(x.why));
+  const unsent = pick("unsent"), owed = pick("overdue"), quotes = pick("unopened", "expiring");
+  if (unsent.length > 1) return [`${unsent.length} invoices to send`, unsent.slice(0, 3).map((x) => `${x.j.invoiceNo ? esc(x.j.invoiceNo) + " " : ""}${t(x.j)}`).join(", ") + ` · ${money(unsent.reduce((s, x) => s + payStatus(x.j).due, 0))}`, "Open Money", "go('Money')"];
+  if (unsent.length) return [`Send the invoice for ${t(unsent[0].j)}`, esc(unsent[0].text), "Send invoice", `sendToClient(${unsent[0].j.id},'invoice')`];
+  if (owed.length) return [`Chase ${t(owed[0].j)}`, esc(owed[0].text) + more(owed.length, "overdue"), "Send reminder", `sendToClient(${owed[0].j.id},'reminder','overdue')`];
+  const notOut = f.shouldBeOut.filter((j) => !datesPassed(j));
+  if (w && notOut.length) return [`Has ${t(notOut[0])} gone out?`, "It started on " + fmtDay(jobDays(notOut[0])[0]) + " but is still marked Booked.", "Book out", `openBooking(${notOut[0].id},'out')`];
+  const short = f.short.filter((x) => isBookedJob(x.job)), maybe = f.short.filter((x) => !isBookedJob(x.job));
+  const shortBit = (x, n) => [`Sort kit for ${t(x.job)}`, `${x.issues.length} item${x.issues.length === 1 ? "" : "s"} short${isBookedJob(x.job) ? "" : " · not booked yet"}${more(n, "short")}`, "Sort shortage", `sortShortage(${x.job.id})`];
+  if (w && short.length) return shortBit(short[0], short.length);
+  const past = db.jobs.filter((j) => datesPassed(j, f.today));
+  if (w && past.length) return [`Did ${t(past[0])} go ahead?`, `The dates have passed and it's still at ${STAGE_LABELS[stageOf(past[0])]}${more(past.length, "to check")}.`, "Open job", `openJob(${past[0].id})`];
+  if (quotes.length) return [`Chase the quote for ${t(quotes[0].j)}`, esc(quotes[0].text) + more(quotes.length, "to chase"), "Chase quote", `sendToClient(${quotes[0].j.id},'reminder','${quotes[0].why}')`];
+  if (f.overdue.length) return [`Overdue: ${esc(f.overdue[0].title)}`, f.overdue.length === 1 ? "This task is past its due date." : `${f.overdue.length} tasks are past their due date.`, "Open tasks", "goWorkday()"];
+  if (w && maybe.length) return shortBit(maybe[0], maybe.length);
+  return w ? ["You're all caught up", "Nothing urgent. Add the next enquiry when it comes in.", "New job", "newJob()"] : ["You're all caught up", "Nothing urgent right now.", "Calendar", "go('Calendar')"];
 }
 
 // Team members without jobs access see their event plans instead of the business dashboard.
@@ -74,43 +78,35 @@ function overview() {
   if (!me.owner && !hasSection("jobs")) return memberOverview();
   const f = overviewFacts();
   const [title, detail, label, action] = nextAction(f);
-  const month = f.today.slice(0, 7);
-  const monthBooked = db.jobs.filter((j) => (j.start || "").startsWith(month) && ["booked", "out", "returned", "invoiced"].includes(stageOf(j)));
-  const sum = (list) => money(list.reduce((s, j) => s + jobValue(j), 0));
-  const stat = (label, value, sub, action, alert) =>
-    `<button class="stat ${alert ? "alert" : ""}" onclick="${action}"><span class="label">${label}</span><span class="value">${value}</span><span class="sub">${sub}</span></button>`;
-  const late = lateReturns();
-  const when = (j) => (jobDays(j)?.[0] ? fmtDay(jobDays(j)[0], { weekday: "short", day: "numeric", month: "short" }) : "Date not set");
-  const jobRow = (j, extra = "") =>
-    row(
-      `<div class="job-line">${dateBox(jobDays(j)?.[0])}<div><b>${esc(j.title)}</b><div class="muted">${esc(fmtRange(j))}${j.venue ? " · " + esc(j.venue) : ""}${j.client ? " · " + esc(j.client) : ""}</div>${extra}</div></div>`,
-      `${stageTag(j)} <button class="btn small secondary" onclick="openJob(${j.id})">Open</button>`,
-    );
-  const list = (jobs, empty, max = 6, extra) => (jobs.length ? jobs.slice(0, max).map((j) => jobRow(j, extra ? extra(j) : "")).join("") + (jobs.length > max ? `<p class="hint">and ${jobs.length - max} more</p>` : "") : `<p class="empty">${empty}</p>`);
-  const more = (filter, text) => `<div class="toolbar" style="margin-top:10px"><button class="btn small secondary" onclick="showJobs('${filter}')">${text}</button></div>`;
-  const nextUp = f.upcoming[0];
+  const jobRow = (j) =>
+    `<div class="line home-job"><div class="job-line">${dateBox(jobDays(j)?.[0])}<div><a href="#" class="job-title" onclick="openJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="muted">${esc(fmtRange(j))}${j.venue ? " · " + esc(j.venue) : ""}</div></div></div>${stageTag(j)}</div>`;
+  const list = (jobs) => jobs.slice(0, 8).map(jobRow).join("") + (jobs.length > 8 ? `<p class="hint">and ${jobs.length - 8} more</p>` : "");
+  const on = f.thisWeek.filter((j) => !j.lostAt && !j.invoiceOnly), today = on.filter((j) => overlaps(j, f.today, f.today)), rest = on.filter((j) => !today.includes(j));
+  const next = f.nextWeek.filter((j) => !j.lostAt && !j.invoiceOnly).length;
   return `
-  <div class="toolbar">${hasSection("planner") ? `<button class="btn" onclick="planDialog()">Plan an event</button>` : ""}${canWrite("jobs") ? `<button class="btn secondary" onclick="newJob()">+ New job</button>` : ""}</div>
   <div class="next-action"><div><span class="muted">Next action</span><b>${title}</b><span class="muted">${detail}</span></div><button class="btn" onclick="${action}">${label}</button></div>
-  <div class="stats">
-    ${stat("This week", f.thisWeek.length, fmtDay(f.wkFrom, { day: "numeric", month: "short" }) + " – " + fmtDay(f.wkTo, { day: "numeric", month: "short" }) + (f.nextWeek.length ? ` · ${f.nextWeek.length} next week` : ""), "go('Calendar')")}
-    ${stat("Late returns", late.length, late.length ? late.reduce((s, x) => s + x.items, 0) + " items not booked back in" : "Everything's back", "showJobs('late')", late.length)}
-    ${me.money ? stat("Unpaid invoices", f.unpaid.length, f.unpaid.length ? sum(f.unpaid) + (f.overdueInvoices.length ? ` · ${f.overdueInvoices.length} overdue` : " awaiting payment") : f.invoicesToSend.length ? f.invoicesToSend.length + " to send" : "All paid", "showJobs('unpaid')", f.overdueInvoices.length) : ""}
-    ${stat("Kit shortages", f.short.length, f.short.length ? "jobs can't be fully supplied" : "All jobs covered", "go('Cross-hire')", f.short.length)}
-    ${stat("Tasks due", f.dueSoon.length, f.overdue.length ? f.overdue.length + " overdue · " + f.open.length + " open" : f.open.length + " open in total", "goWorkday()", f.overdue.length)}
-  </div>
-  <p class="hint" style="margin:0 0 6px">Pipeline · ${sum(monthBooked)} booked for ${fmtDay(f.today, { month: "long" })} (excluding VAT, not payments received) · click a stage to see its jobs</p>
-  <div class="strip" aria-label="Pipeline">${STAGES.map((s) => `<button data-stage="${s}" onclick="showJobs('${s}')" title="Show ${STAGE_LABELS[s]} jobs"><b>${f.byStage[s].length}</b><span>${STAGE_LABELS[s]}</span></button>`).join("")}</div>
-  ${late.length ? `<div class="cols"><div class="panel late-panel"><h2>Late returns</h2>${late.map((x) => row(`<b>${esc(x.j.title)}</b><div class="muted">${esc(lateText(x))} · ${x.items} item${x.items === 1 ? "" : "s"} still out · due back ${esc(fmtDay(String(x.j.end).slice(0, 10), { day: "numeric", month: "short" }))}</div>`, `<span class="tag danger-tag">Late</span> <button class="btn small" onclick="openBooking(${x.j.id},'in')">Book in</button>`)).join("")}</div></div>` : ""}
-  ${typeof followUpPanel === "function" ? followUpPanel() : ""}
-  <div class="cols">
-    ${panel(`This week <span class="muted" style="font-weight:400;font-size:14px">${fmtDay(f.wkFrom, { day: "numeric", month: "short" })} – ${fmtDay(f.wkTo, { day: "numeric", month: "short" })}</span>`, list(f.thisWeek, "Nothing on this week.", 8))}
-    ${panel("Next week", list(f.nextWeek, "Nothing on next week.", 8))}
-  </div>
-  <div class="cols">
-    ${me.money ? panel("Invoices", (f.unpaid.length ? `<h3>Sent, awaiting payment</h3>${f.unpaid.slice(0, 6).map((j) => row(`<b>${esc(j.invoiceNo)} · ${esc(j.title)}</b><div class="muted">${money(jobValue(j))} · sent ${fmtDay(j.invoiceSentAt.slice(0, 10), { day: "numeric", month: "short" })}${f.overdueInvoices.includes(j) ? ' · <span class="tag danger-tag">Overdue</span>' : ""}</div>`, me.owner ? `<button class="btn small" onclick="markPaid(${j.id})">Mark as paid</button>` : "")).join("")}` : "") + (f.invoicesToSend.length ? `<h3>To send</h3>${f.invoicesToSend.slice(0, 6).map((j) => row(`<b>${esc(j.title)}</b><div class="muted">${j.invoiceNo ? esc(j.invoiceNo) + " created · not sent" : "No invoice yet"} · ${money(jobValue(j))}</div>`, me.owner ? `<button class="btn small secondary" onclick="sendToClient(${j.id},'invoice')">Send invoice</button>` : "")).join("")}` : "") + (!f.unpaid.length && !f.invoicesToSend.length ? '<p class="empty">Nothing to send or chase.</p>' : "")) : ""}
-  </div>
-  <div id="workday" class="workday-section"><h2 class="section-title">My Workday</h2><p class="hint" style="margin-top:0">Keep the next action visible. Tick things off as you go.</p>${workday()}</div>`;
+  <div class="panel"><div class="home-head"><h2>Today and this week</h2><div class="toolbar">${canWrite("jobs") ? `<button class="btn small" onclick="newJob()">+ New job</button>` : ""}${hasSection("planner") ? `<button class="btn small secondary" onclick="planDialog()">+ Plan an event</button>` : ""}</div></div>
+    <h3>Today</h3>${list(today) || '<p class="muted">Nothing on today.</p>'}
+    <h3>Rest of the week</h3>${list(rest) || '<p class="muted">Nothing else on this week.</p>'}
+    <p><a href="#" onclick="go('Calendar');return false">${next ? `${next} job${next === 1 ? "" : "s"} next week` : "Nothing on next week"} · open the calendar</a></p></div>
+  ${attentionPanel(f)}
+  <div id="workday" class="workday-section">${workday()}</div>`;
+}
+// Late kit, then invoices to send, money overdue, jobs whose dates have passed, quotes to chase, and shortages on booked jobs.
+function attentionPanel(f) {
+  const line = (j, text, act, cls = "") => `<div class="line ${cls}"><div><a href="#" onclick="openJob(${(parentJob(j) || j).id});return false"><b>${esc(j.title)}</b></a><div class="muted">${text}</div></div>${act}</div>`;
+  const b = (label, fn) => `<button class="btn small secondary" onclick="${fn}">${label}</button>`;
+  const w = canWrite("jobs"), chase = me.owner ? followUps(f.today) : [];
+  const group = (title, rows, max = 6) => (rows.length ? `<h3>${title} <span class="muted">${rows.length}</span></h3>${rows.slice(0, max).join("")}${rows.length > max ? `<p class="hint">and ${rows.length - max} more</p>` : ""}` : "");
+  const from = (whys, label, kind) => chase.filter((x) => whys.includes(x.why)).map((x) => line(x.j, esc([x.j.client, x.text].filter(Boolean).join(" · ")), b(label, kind === "invoice" ? `sendToClient(${x.j.id},'invoice')` : `sendToClient(${x.j.id},'reminder','${x.why}')`)));
+  const html =
+    group("Late returns", lateReturns().map((x) => line(x.j, `${esc(lateText(x))} · ${x.items} item${x.items === 1 ? "" : "s"} still out`, w ? b("Book in", `openBooking(${x.j.id},'in')`) : ""))) +
+    group("Invoices to send", from(["unsent"], "Send invoice", "invoice")) +
+    group("Payments to chase", from(["overdue", "due"], "Send reminder")) +
+    group("Dates passed", w ? db.jobs.filter((j) => datesPassed(j, f.today)).map((j) => line(j, `Ended ${fmtDay(jobDays(j)[1] || jobDays(j)[0], { day: "numeric", month: "short" })} · still at ${esc(STAGE_LABELS[stageOf(j)])}`, `<div class="toolbar">${pastActions(j)}</div>`, "fu-past")) : []) +
+    group("Quotes to chase", from(["unopened", "expiring"], "Chase quote")) +
+    group("Shortages on booked jobs", f.short.filter((x) => isBookedJob(x.job)).map((x) => line(x.job, `${x.issues.length} item${x.issues.length === 1 ? "" : "s"} short`, w ? b("Sort", `sortShortage(${x.job.id})`) : "")));
+  return `<div class="panel attention"><h2>Needs attention</h2>${html || '<p class="muted">Nothing needs chasing.</p>'}</div>`;
 }
 
 function dueTag(t, today = todayKey()) {
@@ -123,37 +119,26 @@ function dueTag(t, today = todayKey()) {
 function workday() {
   const today = todayKey();
   const order = (t) => (t.done ? "2" : "1") + (t.due || "9999") + (t.priority === "High" ? "0" : "1");
-  const list = [...db.tasks].sort((a, b) => order(a).localeCompare(order(b)));
-  return (
-    panel(
-      "Tasks",
-      form(
-        [
-          { name: "title", label: "Next action", placeholder: "e.g. Follow up theatre quote" },
-          { name: "due", label: "Due (optional)", type: "date", required: false },
-          { name: "project", label: "Project", select: ["", ...db.projects.map((p) => p.name)] },
-          { name: "priority", label: "Priority", select: ["Normal", "High", "Low"] },
-        ],
-        "addTask",
-        "Add task",
-      ) +
-        (list
-          .map((t) =>
-            row(
-              `<label><input class="check" type="checkbox" ${t.done ? "checked" : ""} onchange="toggleTask(${t.id})"> <span style="${t.done ? "text-decoration:line-through;opacity:.6" : ""}">${esc(t.title)}</span><div class="muted" style="padding-left:26px">${esc(t.project || "")}</div></label>`,
-              t.done ? "" : dueTag(t, today) + (t.due && t.priority === "High" ? ' <span class="tag warning">High</span>' : ""),
-            ),
-          )
-          .join("") || '<p class="empty">No tasks yet.</p>'),
-    ) +
-    panel(
-      "Ask HQ · Assistant preview",
-      `<p class="muted">The live AI assistant will review permitted email, calendar and job data once securely connected. For now, use these quick prompts to plan your day.</p><div class="toolbar"><button class="btn small secondary" onclick="hqTip('today')">What should I do today?</button><button class="btn small secondary" onclick="hqTip('risk')">Find job risks</button><button class="btn small secondary" onclick="hqTip('growth')">Growth idea</button></div><p id="hqTip" class="hq-tip">Suggestions here are generated from the workspace records, not live email or calendar.</p>`,
-    ) +
-    panel(
-      "Opportunities & Inspiration",
-      `<b>Growth idea:</b> Offer scheduled servicing and support contracts to existing AV installation customers.<p><b>Project to revisit:</b> ARENA VI — reserve 30 minutes to advance sponsorship outreach.</p><p><b>Book:</b> The E-Myth Revisited — Michael E. Gerber.</p><p class="muted">These are illustrative suggestions, not live research.</p>`,
-    )
+  const list = [...db.tasks].sort((a, b) => order(a).localeCompare(order(b))), done = list.filter((t) => t.done);
+  const line = (t) =>
+    row(
+      `<label><input class="check" type="checkbox" ${t.done ? "checked" : ""} onchange="toggleTask(${t.id})"> <span style="${t.done ? "text-decoration:line-through;opacity:.6" : ""}">${esc(t.title)}</span><div class="muted" style="padding-left:26px">${esc(t.project || "")}</div></label>`,
+      t.done ? "" : dueTag(t, today) + (t.due && t.priority === "High" ? ' <span class="tag warning">High</span>' : ""),
+    );
+  return panel(
+    "Tasks",
+    addForm("task", "+ Add task", form(
+      [
+        { name: "title", label: "Next action", placeholder: "e.g. Follow up theatre quote" },
+        { name: "due", label: "Due (optional)", type: "date", required: false },
+        { name: "project", label: "Project", select: ["", ...db.projects.map((p) => p.name)] },
+        { name: "priority", label: "Priority", select: ["Normal", "High", "Low"] },
+      ],
+      "addTask",
+      "Add task",
+    )) +
+      (list.filter((t) => !t.done).map(line).join("") || '<p class="empty">No tasks to do.</p>') +
+      (done.length ? `<details><summary class="muted">Done (${done.length})</summary>${done.map(line).join("")}</details>` : ""),
   );
 }
 function addTask(e) {
@@ -161,6 +146,7 @@ function addTask(e) {
   const d = data(e);
   if (!d.due) delete d.due;
   db.tasks.push({ id: uid(), ...d, done: false });
+  formsOpen.delete("task");
   save();
   render();
 }
@@ -169,19 +155,4 @@ function toggleTask(id) {
   t.done = !t.done;
   save();
   render();
-}
-function hqTip(type) {
-  let box = $("hqTip");
-  if (!box) return;
-  if (type === "today") {
-    const [title, detail] = nextAction(overviewFacts());
-    box.innerHTML = "Start with: <b>" + title + "</b>. " + detail;
-  } else if (type === "risk") {
-    let s = allShortages();
-    box.textContent = s.length
-      ? s.length + " equipment shortage alerts. Open Cross-hire to review."
-      : "No shortage alerts in the current records. This does not check real-world stock.";
-  } else
-    box.textContent =
-      "Potential growth action: contact one past AV installation customer about a service and maintenance agreement.";
 }
