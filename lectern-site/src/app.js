@@ -1,0 +1,115 @@
+{
+const $ = id => document.getElementById(id);
+const gbp = n => '£' + n.toLocaleString('en-GB');
+
+// --- Try your event on the screen -------------------------------------------
+// The four corners of the screen in the 1122 x 1402 photo: top left, top right, bottom right, bottom left.
+const CORNERS = [[354, 431], [672, 376], [683, 1089], [348, 1071]], W = 360, H = 720;
+const fit = () => {
+  const s = $('stage').clientWidth / 1122;
+  const [[x0, y0], [x1, y1], [x2, y2], [x3, y3]] = CORNERS.map(p => p.map(v => v * s));
+  const dx1 = x1 - x2, dx2 = x3 - x2, sx = x0 - x1 + x2 - x3, dy1 = y1 - y2, dy2 = y3 - y2, sy = y0 - y1 + y2 - y3;
+  const det = dx1 * dy2 - dx2 * dy1, g = (sx * dy2 - dx2 * sy) / det, h = (dx1 * sy - sx * dy1) / det;
+  const m = [(x1 - x0 + g * x1) / W, (y1 - y0 + g * y1) / W, 0, g / W, (x3 - x0 + h * x3) / H, (y3 - y0 + h * y3) / H, 0, h / H, 0, 0, 1, 0, x0, y0, 0, 1];
+  $('screen').style.transform = `matrix3d(${m.join()})`;
+};
+const stageSize = new ResizeObserver(fit);
+stageSize.observe($('stage'));
+const showText = () => {
+  const t = $('tryText').value.trim(), longest = Math.max(1, ...t.split(/\s+/).map(w => w.length));
+  $('shownText').textContent = t;
+  $('shownText').style.fontSize = Math.max(22, Math.min(68, 480 / longest, 480 / Math.sqrt(t.length || 1))) + 'px';
+};
+$('tryText').addEventListener('input', showText);
+$('tryLogo').addEventListener('change', () => {
+  const f = $('tryLogo').files[0], img = $('shownLogo');
+  if (img.src) URL.revokeObjectURL(img.src);
+  img.hidden = !f;
+  if (f) img.src = URL.createObjectURL(f); else img.removeAttribute('src');
+});
+$('shownLogo').addEventListener('error', () => { $('shownLogo').hidden = true; });
+document.querySelectorAll('[name=bg]').forEach(r => r.addEventListener('change', () => {
+  $('screen').style.background = r.value;
+  $('screen').style.color = r.id === 'bgWhite' ? '#101116' : '#fff';
+}));
+showText();
+
+// --- Order ------------------------------------------------------------------
+const form = $('order');
+const BASE = Number(form.dataset.base), HIRE = Number(form.dataset.hire);
+const whole = (id, max) => Math.min(max, Math.max(1, Math.floor(Number($(id).value)) || 1));
+const order = () => {
+  const hire = $('modeHire').checked, qty = whole('qty', 50), days = whole('days', 60);
+  if (hire) return {hire, qty, days, quote: 0, lines: [[`Lectern hire, ${days} day${days > 1 ? 's' : ''}`, gbp(HIRE * days)]], total: HIRE * days * qty};
+  const picked = [...form.querySelectorAll('.opts input:checked')];
+  const each = picked.reduce((sum, i) => sum + Number(i.dataset.price || 0), BASE);
+  return {hire, qty, quote: picked.filter(i => !i.dataset.price).length, total: each * qty,
+    lines: [['Standard lectern', gbp(BASE)], ...picked.map(i => [i.dataset.name, i.dataset.price ? gbp(Number(i.dataset.price)) : "We'll quote"])]};
+};
+const row = (a, b) => { const li = document.createElement('li'); for (const t of [a, b]) { const s = document.createElement('span'); s.textContent = t; li.append(s); } return li; };
+const update = () => {
+  const o = order();
+  $('buyOptions').hidden = o.hire; $('hireNote').hidden = !o.hire; $('daysWrap').hidden = !o.hire;
+  $('dateLabel').textContent = o.hire ? 'Event date' : 'Date needed, if you have one';
+  $('date').required = o.hire;
+  $('lines').replaceChildren(...o.lines.map(l => row(...l)), ...(o.qty > 1 ? [row('Quantity', '× ' + o.qty)] : []));
+  $('total').textContent = (o.hire || o.quote ? 'From ' : '') + gbp(o.total);
+  $('extra').textContent = 'Ex VAT. Delivery is quoted separately' + (o.quote ? `, and so ${o.quote > 1 ? `are ${o.quote} options` : 'is 1 option'}.` : '.');
+};
+form.addEventListener('input', e => {
+  if (e.target.matches('[data-screen]:checked')) form.querySelectorAll('[data-screen]').forEach(i => { if (i !== e.target) i.checked = false; });
+  e.target.removeAttribute('aria-invalid');
+  update();
+});
+const toHire = () => { $('modeHire').checked = true; update(); };
+document.querySelectorAll('[data-hire-link]').forEach(a => a.addEventListener('click', toHire));
+update();
+// Other pages link to #hire-form to open the form on the hire option.
+if (location.hash === '#hire-form') toHire();
+
+const val = id => $(id).value.trim();
+const describe = o => [
+  o.hire ? 'HIRE REQUEST' : 'ORDER TO BUY',
+  ...o.lines.map(l => '- ' + l.join(': ')),
+  'Quantity: ' + o.qty,
+  `Estimated total: ${o.hire || o.quote ? 'from ' : ''}${gbp(o.total)} ex VAT, plus delivery${o.quote ? ' and options to quote' : ''}`,
+  val('notes') && '\nNotes: ' + val('notes')
+].filter(Boolean).join('\n');
+
+const finish = (title, text, spec, mail) => {
+  const box = $('done'), h = document.createElement('h2'), p = document.createElement('p'), pre = document.createElement('pre');
+  h.textContent = title; p.textContent = text; pre.textContent = spec;
+  box.replaceChildren(h, p, pre);
+  if (mail) { const a = document.createElement('a'); a.className = 'btn dark'; a.href = mail; a.textContent = 'Email this order'; box.append(a); }
+  form.hidden = true; box.hidden = false; box.focus({preventScroll: true}); box.scrollIntoView({block: 'center'});
+};
+
+form.addEventListener('submit', async e => {
+  e.preventDefault();
+  const bad = [...form.querySelectorAll('.details input')].filter(i => !i.closest('[hidden]') && !(i.checkValidity() && (!i.required || i.value.trim())));
+  form.querySelectorAll('.details input').forEach(i => i.toggleAttribute('aria-invalid', false));
+  if (bad.length) {
+    bad.forEach(i => i.setAttribute('aria-invalid', 'true'));
+    $('msg').textContent = 'Please check: ' + bad.map(i => i.labels[0].textContent.toLowerCase()).join(', ') + '.';
+    bad[0].focus();
+    return;
+  }
+  $('msg').textContent = '';
+  const o = order(), spec = describe(o);
+  const mail = `mailto:${SHOP.email}?subject=${encodeURIComponent(o.hire ? 'Lectern hire request' : 'Lectern order')}&body=${encodeURIComponent([spec, '', val('name'), val('company'), val('phone'), val('place'), val('date')].join('\n'))}`;
+  if (!SHOP.endpoint) return finish('Preview only: nothing was sent', 'Online ordering is switched on when the site goes live. This is the order you would have sent.', spec);
+  $('send').disabled = true; $('send').textContent = 'Sending…';
+  try {
+    const r = await fetch(SHOP.endpoint, {method: 'POST', headers: {'content-type': 'application/json'}, signal: AbortSignal.timeout(20000), body: JSON.stringify({
+      type: 'Digital lectern', name: val('name'), company: val('company'), email: val('email'), phone: val('phone'),
+      venue: val('place'), date: val('date'), message: SHOP.name + ' website\n' + spec, page: location.host, website: val('website')})});
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok || !j.ok) throw Object.assign(new Error(), {say: j.error});
+    window.track?.(o.hire ? 'hire_request' : 'lectern_order', {currency: 'GBP', value: o.total});
+    finish(o.hire ? 'Hire request sent' : 'Order sent', `Thanks, ${val('name')}. We'll reply to ${val('email')} with a fixed price${o.hire ? '' : ' and build date'} for you to approve.`, spec);
+  } catch (err) {
+    const a = document.createElement('a'); a.href = mail; a.textContent = `email it to ${SHOP.email}`;
+    $('msg').replaceChildren((err.say || "We couldn't confirm that your order was sent.") + ' You can try again, or ', a, '.');
+  } finally { $('send').disabled = false; $('send').textContent = 'Send order'; }
+});
+}

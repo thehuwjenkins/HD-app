@@ -82,3 +82,16 @@ test('a WhatsApp enquiry needs a mobile, not an email, and matches a client by n
   // Ids are random, so the two jobs can come back in either order.
   assert.ok(jobs.some((j) => /WhatsApp enquiry[\s\S]*07700 900123[\s\S]*One lectern/.test(j.notes)));
 });
+
+test('an order from a shop site listed in SHOP_ORIGINS is accepted; unlisted sites are not', async () => {
+  const env = await setup(), shop = 'https://www.shop.example';
+  const o = {...good, email: 'buyer@example.com', type: 'Digital lectern', message: 'ORDER TO BUY\n- Standard lectern: £1,465'};
+  assert.equal((await post(env, o, shop)).status, 403);
+  env.SHOP_ORIGINS = 'https://shop.example, ' + shop;
+  const r = await post(env, o, shop);
+  assert.equal(r.status, 200);
+  assert.equal(r.headers.get('access-control-allow-origin'), shop);
+  assert.equal((await post(env, o, 'https://evil.example')).status, 403);
+  const {state} = await loadState(env);
+  assert.ok(state.jobs.some((j) => /Digital lectern/.test(j.title) && /ORDER TO BUY\n- Standard lectern/.test(j.notes)));
+});
