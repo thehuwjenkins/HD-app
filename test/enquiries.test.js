@@ -93,5 +93,7 @@ test('an order from a shop site listed in SHOP_ORIGINS is accepted; unlisted sit
   assert.equal(r.headers.get('access-control-allow-origin'), shop);
   assert.equal((await post(env, o, 'https://evil.example')).status, 403);
   const {state} = await loadState(env);
+  assert.equal((await post(env, {...o, email: 'maker@example.com', type: 'Custom digital build'}, shop)).status, 200);
+  assert.ok((await loadState(env)).state.jobs.some((j) => /· Custom digital build$/.test(j.title)));
   assert.ok(state.jobs.some((j) => /Digital lectern/.test(j.title) && /ORDER TO BUY\n- Standard lectern/.test(j.notes)));
 });

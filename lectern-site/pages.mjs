@@ -104,7 +104,7 @@ export default ({c, u, gbp, img, priceTable, asset}) => [
   desc: 'We turn old stage monitors into comfort monitors, with a fitted screen and SDI, HDMI and USB inputs. Custom built in the UK for AV companies and venues.',
   h1: 'Custom comfort monitors',
   lead: 'We take an old stage monitor, remove the grille and fit a screen in its place. You get a comfort monitor that looks like it belongs on stage, with SDI, HDMI and USB inputs and a TRUE1 power connector.',
-  cta: 'custom', photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge comfort monitor showing slides, notes and a countdown'],
+  cta: 'custom', enquire: 'Comfort monitors', ask: "I'd like to ask about a comfort monitor. We have these monitors: ", photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge comfort monitor showing slides, notes and a countdown'],
   body: `<h2>Turn it round</h2>
 <div class="spin" data-frames="36" data-src="${asset('spin/00.webp')}"><div class="turn"><img src="${asset('spin/00.webp')}" width="960" height="720" draggable="false" alt="Wedge comfort monitor with a flat screen between curved black sides, and TRUE1 power, SDI, HDMI and USB sockets on the back"></div>
 <label>Drag the picture or use the slider<input type="range" min="0" max="35" value="0"></label></div>
@@ -126,14 +126,14 @@ export default ({c, u, gbp, img, priceTable, asset}) => [
   desc: 'Comfort monitors, screens in cabinets and custom digital boxes for AV companies, venues and events. Tell us what you need and we will price it.',
   h1: 'Custom digital builds',
   lead: "If it needs a screen, a cabinet and tidy connections, we can look at building it. Tell us the job it has to do and we'll tell you whether we can make it, and for how much.",
-  cta: 'custom', photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge-shaped comfort monitor showing slides, notes and a countdown'],
+  cta: 'custom', enquire: 'Custom builds', ask: "I'd like to ask about a custom build. It's for ", photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge-shaped comfort monitor showing slides, notes and a countdown'],
   body: `<h2>Comfort monitors</h2>
 <p>We fit a screen into an old stage monitor, with SDI, HDMI and USB inputs and TRUE1 power on the back. <a href="${u('comfort-monitors')}">See the comfort monitor and turn it round</a>.</p>
 <h2>Things we can price for you</h2>
 <ul><li><b>Comfort monitors.</b> A screen fitted into an old stage monitor, for the speaker or performer.</li><li><b>Screens in cabinets.</b> A display built into a plinth, counter or stand for branding or information.</li><li><b>Connection and control boxes.</b> Your video, audio and power connectors on one tidy panel.</li><li><b>Changes to a lectern.</b> A different finish, layout or set of connections from our standard build.</li></ul>
 <h2>What we need to know</h2>
 <ul><li>What it's for and where it will be used</li><li>Rough size, and the screen size if you know it</li><li>What plugs into it</li><li>Whether it stays put or travels</li><li>Any date you're working to</li></ul>
-<p>A rough sketch is fine. Describe it on the form and we'll ask for pictures when we reply.</p>
+<p>A rough sketch is fine. Describe it on the form and we'll ask for pictures when we reply, or send them on WhatsApp.</p>
 <h2>Custom work we've done</h2>
 <p>The <a href="${u('brangwyn-hall-lecterns')}">Brangwyn Hall lecterns</a> were built to the hall's own list: two screens in each, microphone wiring, branded cases and custom wheel boards. When they needed somewhere for a laptop, we added a shelf.</p>`,
   faq: [['How much does a custom build cost?', 'It depends on the size, the screen and the connections. We price each one from your description before any work starts.'],
@@ -214,9 +214,9 @@ ${img('lectern-top-monitor.webp', 738, 922, 'Comfort monitor and pull-out laptop
   faq: []
 },
 {
-  slug: 'contact', type: 'plain', title: `Contact ${c.name}`,
-  desc: `Contact ${c.name} about buying or hiring a digital lectern. Email, phone or send an order online.`,
-  h1: 'Contact us', lead: 'Ask a question, or send your options through the order form and get a price back.', cta: 'buy',
+  slug: 'contact', nav: 'Contact', type: 'plain', enquire: 'Digital lecterns', title: `Contact ${c.name}`,
+  desc: `Contact ${c.name} about buying or hiring a digital lectern. Send an enquiry, WhatsApp, call or email.`,
+  h1: 'Contact us', lead: 'Send an enquiry, message us on WhatsApp, or give us a call.', cta: 'ask',
   body: `<dl class="terms"><div><dt>Email</dt><dd><a href="mailto:${c.email}">${c.email}</a></dd></div><div><dt>Phone</dt><dd><a href="tel:${c.phoneLink}">${c.phone}</a></dd></div><div><dt>Order or hire</dt><dd><a href="${u('', 'build')}">Use the order form</a></dd></div></dl>
 <h2>Helpful to include</h2><ul><li>Whether you want to buy or hire</li><li>The venue or delivery town</li><li>Any date you're working to</li><li>What the lectern needs to connect to</li></ul>`,
   faq: []
@@ -224,11 +224,12 @@ ${img('lectern-top-monitor.webp', 738, 922, 'Comfort monitor and pull-out laptop
 {
   slug: 'privacy', type: 'plain', title: 'Privacy notice', desc: `How ${c.name} uses your information.`, h1: 'Privacy notice',
   lead: `${c.name} is run by HD Events, which is the data controller for the information you give us here.`,
-  body: `<h2>What we collect</h2><p>When you send an order or hire request we keep your name, contact details, company, delivery location and what you asked for, so we can quote, build and deliver. Our lawful basis is taking steps at your request before a contract, and then performing that contract.</p>
+  body: `<h2>What we collect</h2><p>When you send an order, hire request or enquiry we keep your name, contact details, company, delivery location and what you asked for, so we can quote, build and deliver. Our lawful basis is taking steps at your request before a contract, and then performing that contract.</p>
 <p>A logo you try on the lectern picture stays on your device. Fonts load from Google, which receives your IP address when they do.</p>
+<p>If you message us on WhatsApp, we see your number, your WhatsApp name and what you send. WhatsApp handles it under its own privacy policy.</p>
 <h2>Cookies</h2><p>${c.analytics ? 'We use Google Analytics to see how the site is used, only if you accept. You can change your choice with the Cookie settings link at the bottom of any page.' : 'This site sets no cookies and has no analytics.'}</p>
 <h2>Who we share it with</h2><p>We don't sell your information. Cloudflare hosts this site and our order system, and Google provides our email. We share delivery details with a courier or venue where needed.</p>
-<h2>How long we keep it</h2><p>Orders that don't go ahead: up to 2 years. Orders, invoices and payment records: 6 years after the end of the financial year, as UK tax law requires.</p>
+<h2>How long we keep it</h2><p>Enquiries and orders that don't go ahead: up to 2 years. Orders, invoices and payment records: 6 years after the end of the financial year, as UK tax law requires.</p>
 <h2>Your rights</h2><p>You can ask for a copy of your information, ask us to correct or delete it, or object to how we use it. Email <a href="mailto:${c.email}">${c.email}</a>. You can also complain to the <a href="https://ico.org.uk/make-a-complaint/">Information Commissioner's Office</a>.</p>`,
   faq: []
 }];

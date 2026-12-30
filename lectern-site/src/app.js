@@ -114,6 +114,7 @@ const finish = (title, text, spec, mail) => {
   form.hidden = true; box.hidden = false; box.focus({preventScroll: true}); box.scrollIntoView({block: 'center'});
 };
 
+form.addEventListener('input', e => e.target.removeAttribute('aria-invalid'));
 form.addEventListener('submit', async e => {
   e.preventDefault();
   const bad = [...form.querySelectorAll('.details input, .details textarea')].filter(i => !i.closest('[hidden]') && !(i.checkValidity() && (!i.required || i.value.trim())));
@@ -131,7 +132,7 @@ form.addEventListener('submit', async e => {
   $('send').disabled = true; $('send').textContent = 'Sending…';
   try {
     const r = await fetch(SHOP.endpoint, {method: 'POST', headers: {'content-type': 'application/json'}, signal: AbortSignal.timeout(20000), body: JSON.stringify({
-      type: 'Digital lectern', name: val('name'), company: val('company'), email: val('email'), phone: val('phone'),
+      type: o.custom ? 'Custom digital build' : 'Digital lectern', name: val('name'), company: val('company'), email: val('email'), phone: val('phone'),
       venue: val('place'), date: val('date'), message: SHOP.name + ' website\n' + spec, page: location.host, website: val('website')})});
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw Object.assign(new Error(), {say: j.error});

@@ -1,5 +1,5 @@
 // Home page, including the order form.
-export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq, closer, spots}) => `<section class="hero" id="top">
+export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq, closer, spots, enquiry}) => `<section class="hero" id="top">
   <img class="wave" src="${asset('wave.svg')}" alt="" width="1200" height="300">
   <div class="copy">
     <h1>Digital lecterns, built for the stage</h1>
@@ -129,6 +129,8 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
     <div class="acts"><a class="btn dark" href="#build" data-hire-link>Request a hire</a><a class="btn darkline" href="${u('digital-lectern-hire')}">How hire works</a></div>
   </div>
 </section>
+
+${enquiry()}
 
 ${faqSection(homeFaq)}
 `;

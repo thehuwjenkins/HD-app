@@ -41,6 +41,26 @@ const closer = [
 const spots = ({img: [f, w, h, alt], points}, n) => `<div class="spots"><div class="pic"><img src="${asset(f)}" width="${w}" height="${h}" loading="lazy" alt="${esc(alt)}">${points.map(([x, y], i) => `<button type="button" class="dot" data-p="${n}-${i}" style="left:${x}%;top:${y}%" tabindex="-1" aria-hidden="true"></button>`).join('')}</div><ul>${points.map(([, , t, d], i) => `<li><button type="button" class="item" data-p="${n}-${i}" aria-pressed="${!i}"><b>${t}</b><span>${d}</span></button></li>`).join('')}</ul></div>`;
 const faqSection = faq => faq.length ? `<section class="faq" id="questions"><h2>Questions</h2><div>${faq.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>` : '';
 
+const waLink = (text = `Hi ${c.name}, I'd like to ask about `) => `https://wa.me/${c.whatsapp}?text=${encodeURIComponent(text)}`;
+const waIcon = '<svg viewBox="0 0 32 32" width="26" height="26" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2.4" d="M5 22a12 12 0 1 1 5 5l-7 2z"/><path fill="currentColor" d="M11 9c-2 0-3 2-2 5 2 5 5 8 10 9 2 0 4-1 4-4l-4-2-2 2c-2-1-4-3-5-5l1-2-1-3z"/></svg>';
+const TOPICS = ['Digital lecterns', 'Comfort monitors', 'Custom builds', 'Something else'];
+// One enquiry form, used on the home page and on pages with an `enquire` topic.
+const enquiry = (topic = TOPICS[0], ask = `I'd like to ask about `) => `<section class="enquire" id="enquire">
+  <div><h2>Ask us a question</h2><p>Tell us what you're after and we'll come back to you. For a priced lectern, the <a href="${u('', 'build')}">order form</a> is quicker.</p>
+    <p><a class="btn wa" href="${waLink(`Hi ${c.name}, ${ask}`)}" target="_blank" rel="noopener">${waIcon}Ask on WhatsApp</a></p>
+    <p class="note">Or call <a href="tel:${c.phoneLink}">${c.phone}</a>, or email <a href="mailto:${c.email}">${c.email}</a>.</p></div>
+  <form id="enquiry" class="details" novalidate>
+    <p><label for="qName">Your name</label><input id="qName" name="name" autocomplete="name" maxlength="80" required></p>
+    <p><label for="qCompany">Company or venue</label><input id="qCompany" name="company" autocomplete="organization" maxlength="120"></p>
+    <p><label for="qEmail">Email</label><input id="qEmail" name="email" type="email" autocomplete="email" maxlength="254" required></p>
+    <p><label for="qPhone">Phone</label><input id="qPhone" name="phone" type="tel" autocomplete="tel" maxlength="30"></p>
+    <p class="wide"><label for="qAbout">What's it about?</label><select id="qAbout" name="about">${TOPICS.map(t => `<option${t === topic ? ' selected' : ''}>${t}</option>`).join('')}</select></p>
+    <p class="wide"><label for="qMessage">Your message</label><textarea id="qMessage" name="message" rows="5" maxlength="2000" required></textarea></p>
+    <p class="trap" aria-hidden="true"><label for="qWebsite">Leave this empty</label><input id="qWebsite" name="website" tabindex="-1" autocomplete="off"></p>
+    <div class="wide"><button class="btn">Send enquiry</button> <span class="note">See our <a href="${u('privacy')}">privacy notice</a>.</span><p id="enquirySaid" role="status"></p></div>
+  </form>
+</section>`;
+
 const pages = makePages({c, u, gbp, img, priceTable, asset});
 const org = {'@type': 'Organization', '@id': c.domain + '/#org', name: c.name, url: c.domain + '/', logo: c.domain + '/assets/apple-touch-icon.png', email: c.email, telephone: c.phoneLink, parentOrganization: {'@type': 'Organization', name: 'HD Events', url: 'https://www.hd-events.co.uk/'}};
 const faqLd = faq => faq.length ? [{'@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({'@type': 'Question', name: q, acceptedAnswer: {'@type': 'Answer', text: a}}))}] : [];
@@ -103,31 +123,33 @@ ${main}
   </div>
   <p class="fine"><a href="mailto:${c.email}">${c.email}</a> <a href="tel:${c.phoneLink}">${c.phone}</a>${c.analytics ? ' <button id="cookieSettings" type="button">Cookie settings</button>' : ''}</p>
 </footer>
-${c.analytics ? '<div id="cookies" role="region" aria-label="Cookies" hidden><p>Can we use Google Analytics cookies to see how the site is used?</p><button class="btn small" id="cookieYes">Accept</button><button class="btn small line" id="cookieNo">Decline</button></div>\n' : ''}<script>window.SHOP = ${JSON.stringify({name: c.name, endpoint: c.orders, email: c.email, analytics: c.analytics}).replace(/</g, '\\u003c')};</script>
-${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug === '' && !p.noindex ? `<script src="${ver('app.js')}"></script>\n` : ''}${p.spin || (p.slug === '' && !p.noindex) ? `<script src="${ver('spin.js')}"></script>\n` : ''}</body>
+<a class="wafix" href="${waLink(p.ask && `Hi ${c.name}, ${p.ask}`)}" target="_blank" rel="noopener" aria-label="Message ${esc(c.name)} on WhatsApp">${waIcon}<span>WhatsApp</span></a>
+${c.analytics ? '<div id="cookies" role="region" aria-label="Cookies" hidden><p>Can we use Google Analytics cookies to see how the site is used?</p><button class="btn small" id="cookieYes">Accept</button><button class="btn small line" id="cookieNo">Decline</button></div>\n' : ''}<script>window.SHOP = ${JSON.stringify({name: c.name, endpoint: preview ? '' : c.orders, email: c.email, analytics: c.analytics}).replace(/</g, '\\u003c')};</script>
+${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug === '' && !p.noindex ? `<script src="${ver('app.js')}"></script>\n` : ''}${p.enquire || (p.slug === '' && !p.noindex) ? `<script src="${ver('enquire.js')}"></script>\n` : ''}${p.spin || (p.slug === '' && !p.noindex) ? `<script src="${ver('spin.js')}"></script>\n` : ''}</body>
 </html>
 `;
 
-const CTA = {hire: ['hire-form', 'Request a hire', 'Got a date in mind?', 'Check your date'], custom: ['custom-form', 'Tell us your idea', 'Got something in mind?', 'Send us your idea'], buy: ['build', 'Build and price yours', 'Ready to price yours?', 'Choose your options']};
+const CTA = {hire: ['hire-form', 'Request a hire', 'Got a date in mind?', 'Check your date'], custom: ['custom-form', 'Tell us your idea', 'Got something in mind?', 'Send us your idea'], ask: ['enquire', 'Send an enquiry'], buy: ['build', 'Build and price yours', 'Ready to price yours?', 'Choose your options']};
 const inner = p => `<section class="phead${p.photo ? ' has' : ''}">
   <img class="wave" src="${asset('wave.svg')}" alt="" width="1200" height="300">
   <div class="copy">
     ${p.noindex ? '' : `<p class="crumbs"><a href="${u()}">Home</a>${p.parent ? ` / <a href="${u(p.parent)}">${pages.find(x => x.slug === p.parent).h1}</a>` : ''}</p>`}
     <h1>${p.h1}</h1><p>${p.lead}</p>
-    ${p.cta ? `<div class="acts"><a class="btn" href="${u('', CTA[p.cta][0])}">${CTA[p.cta][1]}</a></div>` : ''}
+    ${p.cta ? `<div class="acts"><a class="btn" href="${p.enquire ? '#enquire' : u('', CTA[p.cta][0])}">${CTA[p.cta][1]}</a>${p.enquire ? `<a class="btn line" href="${waLink(`Hi ${c.name}, ${p.ask || "I'd like to ask about "}`)}" target="_blank" rel="noopener">WhatsApp us</a>` : ''}</div>` : ''}
   </div>${p.photo ? `\n  <img class="shot" src="${asset(p.photo[0])}" width="${p.photo[1]}" height="${p.photo[2]}" fetchpriority="high" alt="${esc(p.photo[3])}">` : ''}
 </section>
 ${p.body ? `<section class="pale"><div class="text">${p.body}</div></section>` : ''}
+${p.enquire ? enquiry(p.enquire, p.ask) : ''}
 ${faqSection(p.faq || [])}
-${p.cta ? `<section class="end"><h2>${CTA[p.cta][2]}</h2><a class="btn" href="${u('', CTA[p.cta][0])}">${CTA[p.cta][3]}</a></section>` : ''}`;
+${p.cta && !p.enquire ? `<section class="end"><h2>${CTA[p.cta][2]}</h2><a class="btn" href="${u('', CTA[p.cta][0])}">${CTA[p.cta][3]}</a></section>` : ''}`;
 
 rmSync(out, {recursive: true, force: true});
 mkdirSync(out, {recursive: true});
 cpSync(join(root, 'src/assets'), join(out, 'assets'), {recursive: true});
-for (const f of ['style.css', 'app.js', 'spin.js', ...(c.analytics ? ['consent.js'] : [])]) cpSync(join(root, 'src', f), join(out, f));
+for (const f of ['style.css', 'app.js', 'spin.js', 'enquire.js', ...(c.analytics ? ['consent.js'] : [])]) cpSync(join(root, 'src', f), join(out, f));
 const put = (f, s) => writeFileSync(join(out, f), s);
 const hp = {slug: '', title: `${c.name}: digital lecterns to buy or hire, built in the UK`, desc: `Digital lecterns with a full-height front screen, built to order in the UK. From ${gbp(c.base)} ex VAT or ${gbp(c.hire)} a day to hire. Choose options and order online.`, faq: homeFaq(c)};
-put('index.html', shell(hp, home({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq: hp.faq, closer, spots})));
+put('index.html', shell(hp, home({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq: hp.faq, closer, spots, enquiry})));
 for (const p of pages) put(p.slug + '.html', shell(p, inner(p)));
 put('404.html', shell({slug: '', noindex: true, title: 'Page not found', desc: 'That page does not exist.'}, inner({noindex: true, h1: "We can't find that page", lead: 'It may have moved. The order form and prices are a click away.', cta: 'buy'})));
 if (!preview) {

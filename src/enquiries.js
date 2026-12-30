@@ -5,10 +5,10 @@ import {nextQuoteNo} from '../public/app/stock.js';
 import {notifyOwner} from './gmail.js';
 
 const ORIGINS = ['https://www.hd-events.co.uk', 'https://hd-events.co.uk'];
-// SHOP_ORIGINS: other sites of ours that may send orders here (lectern-works/), comma-separated.
+// SHOP_ORIGINS: other sites of ours that may send orders here (lectern-site/), comma-separated.
 const allowed = (env, o) => !!o && (ORIGINS.includes(o) || String(env.SHOP_ORIGINS || '').split(',').map((x) => x.trim()).includes(o));
 const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}$/i;
-export const ENQUIRY_TYPES = ['Corporate / conference', 'Awards or gala dinner', 'Live music / entertainment', 'Festival / outdoor', 'Dry hire', 'Digital lectern', 'AV delivery', 'AV installation', 'PA repair', 'Other'];
+export const ENQUIRY_TYPES = ['Corporate / conference', 'Awards or gala dinner', 'Live music / entertainment', 'Festival / outdoor', 'Dry hire', 'Digital lectern', 'Custom digital build', 'AV delivery', 'AV installation', 'PA repair', 'Other'];
 
 // Last ten digits, so 07700 900123 and +44 7700 900123 match.
 const phoneKey = (v) => { const d = String(v ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };

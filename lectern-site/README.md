@@ -19,8 +19,8 @@ Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-dark.svg` over 
 
 ## Going live
 1. Register digitallecterns.co.uk (the main address) and add it to Cloudflare. Redirect any other domains, such as hd-digital.co.uk, to it. Pick www or non-www and redirect the other to it.
-2. Set `SHOP_ORIGINS` in HQ's `wrangler.toml` `[vars]` to the site's address (comma-separated if more than one) and deploy HQ.
-3. In `site.config.mjs` set `orders`, `legal` (a sole trader using a business name must show their own name and address) and `live: true`.
+2. Add the final address (www and non-www) to `SHOP_ORIGINS` in HQ's `wrangler.toml` and deploy HQ. The workers.dev address is already there.
+3. In `site.config.mjs` set `legal` (a sole trader using a business name must show their own name and address) and `live: true`.
 4. `node build.mjs && node worker.mjs && npx wrangler deploy`, attach the domain, and send one test order.
 5. Google Search Console and Bing Webmaster Tools: verify and submit `/sitemap.xml`.
 6. Link to the new site from the digital lectern pages on hd-events.co.uk. Both sites cover the same searches, so decide which one should lead.
