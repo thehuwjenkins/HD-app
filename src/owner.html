@@ -50,6 +50,7 @@
 <script defer src="/app/backup.js"></script>
 <script defer src="/app/access.js"></script>
 <script defer src="/app/drive.js"></script>
+<script defer src="/app/phone.js"></script>
 <script defer src="/app/main.js"></script>
 </head><body><div class="app">
 <aside class="side"><div class="brand" id="brandMark">HD <span>EVENTS</span></div><div class="subtitle">BUSINESS HQ</div><nav id="nav" aria-label="Sections"></nav></aside>
@@ -61,6 +62,7 @@
     <details class="actions-menu" id="hqMenu"><summary class="chip">Account ▾</summary><div class="menu" onclick="if(event.target.closest('button,a'))this.parentElement.open=false">
       <p class="hint" id="syncState" role="status">All changes saved</p>
       <button class="btn small secondary" id="hqBackupStatus" onclick="hqSafetyOpen()">Checking backups…</button>
+      <button class="btn small secondary" id="phoneSwitch" onclick="setPhoneFull(phoneHQ())" hidden></button>
       <a class="btn small secondary" href="/cdn-cgi/access/logout">Sign out</a>
     </div></details>
   </div>

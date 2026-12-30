@@ -53,7 +53,7 @@ const allPages = navSections.flatMap(([, items]) => items.map(([n]) => n));
 const sectionPages = (items) => items.filter(([n]) => canSee(n) && !(n === "My Workday" && (me.owner || hasSection("jobs"))));
 const sectionOf = (page) => navSections.find(([, items]) => items.some(([n]) => n === (page === "Sign-ups" ? "Events" : page)));
 // What a page is called on screen, for "back" links.
-const pageLabel = (page) => (page === "Overview" ? "Home" : page === "Jobs" ? "All jobs" : page === "CRM" ? "Clients" : page === "Pipeline" ? "Board" : page);
+const pageLabel = (page) => (page === "Overview" ? "Home" : page === "Jobs" ? (phoneHQ() ? "Upcoming jobs" : "All jobs") : page === "CRM" ? "Clients" : page === "Show Designer" && phoneHQ() ? "Show builder" : page === "Pipeline" ? "Board" : page);
 // Pages each area unlocks for team members (matches src/roles.js).
 const SECTION_PAGES = {
   overview: ["Overview"],
@@ -106,7 +106,7 @@ const pages = {
   Pipeline: () => pipeline(),
   "Out & back": () => dayBoard(),
   Calendar: () => calendar(),
-  Jobs: () => jobs(),
+  Jobs: () => (phoneHQ() && !openJobId && !jobEditorOpen ? upcomingJobs() : jobs()),
   Money: () => moneyView(),
   "Show Designer": () => showDesigner(),
   // My Workday is part of Home now; this page is kept for team members who only have tasks.
@@ -123,13 +123,16 @@ const pages = {
   "People & access": () => peopleAccess(),
   "Backups & history": () => backupsPage(),
 };
-function render() {
-  updateBrandMark();
+// The menu, page heading and page tabs. A phone gets its own short menu (see phone.js).
+function drawMenu() {
   const shortCount = bookedShortages().length; // enquiries may never happen, so they don't count here
   const badge = (n) => (n === "Cross-hire" && shortCount ? `<span class="count" title="Kit shortages on booked jobs">${shortCount}</span>` : "");
-  if (!canSee(tab)) tab = allPages.find(canSee) || tab;
+  const phone = phoneHQ();
   const here = sectionOf(tab);
-  $("nav").innerHTML = navSections
+  document.body.classList.toggle("phone-hq", phone);
+  $("phoneSwitch").hidden = !phoneScreen.matches || !phonePages().length;
+  $("phoneSwitch").textContent = phone ? "Open full HQ" : "Use simple phone version";
+  $("nav").innerHTML = phone ? phonePages().map(([n, label]) => `<button class="nav ${n === tab ? "active" : ""}" ${n === tab ? 'aria-current="page"' : ""} onclick="navTo('${n}')">${label}</button>`).join("") : navSections
     .map(([name, items]) => [name, sectionPages(items)])
     .filter(([, items]) => items.length)
     .map(
@@ -138,14 +141,20 @@ function render() {
     )
     .join("");
   const ok = canSee(tab);
-  $("heading").textContent = ok ? here[0] : "HQ";
+  $("heading").textContent = !ok ? "HQ" : (phone && phonePages().find(([n]) => n === tab)?.[1]) || here[0];
   // Tabs for the section's pages. Inside a job they'd only be in the way.
   const items = ok ? sectionPages(here[1]) : [];
   const inJob = tab === "Jobs" && (openJobId || jobEditorOpen);
   $("subnav").innerHTML =
-    items.length > 1 && !inJob
+    items.length > 1 && !inJob && !phone
       ? items.map(([n, label]) => `<button class="${n === tab ? "active" : ""}" ${n === tab ? 'aria-current="page"' : ""} onclick="navTo('${n}')">${esc(label)}${badge(n)}</button>`).join("")
       : "";
+}
+function render() {
+  updateBrandMark();
+  if (!canSee(tab)) tab = allPages.find(canSee) || tab;
+  const ok = canSee(tab);
+  drawMenu();
   $("content").innerHTML = ok ? (pages[tab] || pages.Overview)() : '<p class="empty">You don\'t have access to any areas yet. Ask Huw.</p>';
   rememberPlace();
 }

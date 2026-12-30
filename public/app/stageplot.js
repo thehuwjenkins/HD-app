@@ -45,7 +45,7 @@ function stagePlotPage(d) {
       <div class="toolbar" style="margin:0">${ed ? `<button class="btn small secondary" onclick="spUndo()" ${spHist.length ? "" : "disabled"}>Undo</button>` : ""}<button class="btn small" onclick="spPrint()">Print / PDF</button><button class="btn small secondary" onclick="spDownloadSvg()">Download SVG</button></div></div>
     ${ed ? tools : ""}
     <div class="sp-wrap">
-      ${ed ? `<div class="sp-palette">${palette}</div>` : ""}
+      ${ed ? `<details class="sp-parts" ${phoneScreen.matches ? "" : "open"}><summary class="btn small secondary">+ Add to the stage</summary><div class="sp-palette">${palette}</div></details>` : ""}
       <div class="sp-canvas"><svg id="spSvg" xmlns="http://www.w3.org/2000/svg" viewBox="${spVB()}" preserveAspectRatio="xMidYMid meet"
         onpointerdown="spDown(event)" onpointermove="spMove(event)" onpointerup="spUp(event)" onpointerleave="spHover=null" ondblclick="spDbl(event)" onwheel="spWheel(event)">${spDrawing(d)}</svg>
         <div class="sp-hint">${spHintText()}</div></div>
@@ -318,7 +318,7 @@ function spSide(d) {
 function spTables(d) {
   const sch = cableSchedule(d), tot = cableTotals(d), ins = inputList(d), mons = monitorList(d), pw = powerList(d);
   const ramps = d.items.filter((i) => i.type === "ramp" || i.type === "mat");
-  const table = (head, rows) => `<table class="sp-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table>`;
+  const table = (head, rows) => `<div class="sp-scroll"><table class="sp-table"><thead><tr>${head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>${rows.join("")}</tbody></table></div>`;
   const td = (...c) => `<tr>${c.map((x) => `<td>${x}</td>`).join("")}</tr>`;
   const parts = [];
   if (sch.length) {

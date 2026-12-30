@@ -30,7 +30,7 @@ function showDesigner() {
 function sdList() {
   const list = [...db.shows].sort((a, b) => String(b.updated || "").localeCompare(String(a.updated || "")));
   const add = sdCanEdit()
-    ? `<div class="toolbar">
+    ? `<details class="sd-new" ${phoneHQ() ? "" : "open"}><summary class="btn">+ New design</summary><div class="toolbar">
         <button class="btn" onclick="sdNew('lighting')">New lighting design</button>
         <button class="btn secondary" onclick="sdNew('lighting','starter')">Lighting starter rig</button>
         <button class="btn" onclick="sdNew('mixer')">New show sheet</button>
@@ -40,20 +40,20 @@ function sdList() {
         <button class="btn" onclick="sdNew('stage')">New stage plot</button>
         <button class="btn secondary" onclick="sdNew('stage','band')">Stage plot: band</button>
         <button class="btn secondary" onclick="sdNew('stage','talk')">Stage plot: conference</button>
-      </div>`
+      </div></details>`
     : "";
   return panel(
-    "Show designs",
+    phoneHQ() ? "Your shows" : "Show designs",
     add +
       (list.length
-        ? list
+        ? `<div class="sd-list">` + list
             .map((s) =>
               row(
                 `<b>${esc(s.name)}</b><div class="muted">${s.kind === "stage" ? "Stage plot · " + esc(fmtM(s.stage?.w || 0)) + " × " + esc(fmtM(s.stage?.d || 0)) + " · " + (s.items || []).length + " items · " + (s.cables || []).length + " cable runs" : s.kind === "mixer" ? "Show sheet · " + esc(DESKS[s.desk]?.label || "") + " · " + (s.channels || []).filter((c) => c.name).length + " inputs named" : "Lighting · " + (s.fixtures || []).length + " fixtures · " + (s.scenes || []).length + " looks · " + (s.chases || []).length + " chases"}${s.jobId && sdJobName(s.jobId) ? " · " + esc(sdJobName(s.jobId)) : ""}</div>`,
                 `<button class="btn small" onclick="sdOpen(${s.id})">Open</button>${sdCanEdit() ? ` <button class="btn small ghost" onclick="sdCopy(${s.id})">Duplicate</button> <button class="btn small danger" onclick="sdDelete(${s.id})">Delete</button>` : ""}`,
               ),
             )
-            .join("")
+            .join("") + "</div>"
         : `<div class="empty">No show designs yet. Start a lighting design for QLC+, or a channel list for a mixing desk such as the SQ-5. The AI helper inside each design can build it for you from a description.</div>`),
   );
 }

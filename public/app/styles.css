@@ -1250,3 +1250,22 @@ body:has(> .modal) { overflow: hidden; }
 .wh-stock { margin-top: 10px; } .wh-row { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border); }
 .wh-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .wh-name .muted { display: block; font-size: 13px; } .wh-counts { display: flex; flex-wrap: wrap; gap: 8px 14px; } .wh-counts > * { display: flex; flex-direction: column; gap: 2px; font-size: 13px; min-width: 74px; } .wh-counts b { font-size: 16px; padding: 7px 0; } .wh-counts .field { width: 84px; min-height: 38px; padding: 6px 10px; }
 .transfer-offer { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; } .transfer-offer .btn[type=submit] { margin-top: 10px; }
+
+/* ---------- Phone version ---------- */
+.sd-new > summary, .sp-parts > summary { display: none; } .sp-scroll { overflow-x: auto; }
+@media (max-width: 700px), (max-height: 500px) and (pointer: coarse) {
+  .sd-new > summary, .sp-parts > summary { display: inline-flex; list-style: none; cursor: pointer; } .sd-new { margin-bottom: 10px; } .sd-new > .toolbar { margin-top: 10px; }
+  .sp-palette { margin-top: 10px; max-height: 45vh; overflow: auto; }
+}
+.phone-hq .side #nav { flex-wrap: nowrap; } .phone-hq .side .nav { flex: 1 1 auto; justify-content: center; text-align: center; min-height: 46px; }
+.phone-hq .side .subtitle { display: none; }
+@media (max-height: 500px) and (pointer: coarse) {
+  .phone-hq .app { flex-direction: column; } .phone-hq .main { padding: 12px 16px; }
+  .phone-hq .side { width: 100%; height: auto; position: sticky; top: 0; z-index: 50; display: flex; align-items: center; gap: 12px; padding: 4px 12px; overflow: visible; }
+  .phone-hq .side .brand { padding: 0; flex: none; } .phone-hq .side .brand img { max-height: 26px !important; width: auto; } .phone-hq .side #nav { display: flex; flex: 1; padding: 0; gap: 4px; } .phone-hq .side .nav { width: auto; margin: 0; }
+}
+.phone-hq .sd-list .line { flex-direction: column; align-items: stretch; gap: 8px; } .phone-hq .sd-list .line > div:last-child { display: flex; gap: 8px; }
+.up-jobs h2 { font-size: 15px; margin: 18px 0 8px; } .up-jobs h2:first-child { margin-top: 0; }
+.up-job { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; margin-bottom: 8px; background: var(--surface); border: 1px solid var(--border); border-left: 4px solid var(--st, var(--border)); border-radius: var(--radius-sm); color: inherit; text-decoration: none; }
+.up-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; } .up-top b { min-width: 0; overflow-wrap: anywhere; } .up-top .stage { flex: none; }
+.up-full { margin-top: 14px; width: 100%; }
