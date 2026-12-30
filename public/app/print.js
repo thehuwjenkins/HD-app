@@ -192,7 +192,7 @@ function printQuote(id, draft) {
     <h2>Quotation</h2>${billingTable(j)}
     ${j.clientNote ? `<div class="note">${esc(j.clientNote)}</div>` : ""}
     <div class="note">${info.vatNumber ? "Prices include VAT at 20% where shown." : "We are not currently VAT registered, so no VAT is charged. If we become VAT registered before your event, VAT at the standard rate will be added to any amount invoiced after our registration date."} This quotation is valid for 30 days. Equipment is reserved only once the booking is confirmed.${info.paymentTerms ? "\n\nPayment terms: " + esc(info.paymentTerms) : ""}</div>`;
-  return printDocument(draft ? "Quotation (preview)" : "Quotation", j.quoteNo || (j.id > 0 ? quoteRef(j) : nextQuoteNo(db.jobs)), body, { lead: j.title });
+  return printDocument(draft ? "Quotation (preview)" : "Quotation", j.quoteNo || (j.id > 0 ? quoteRef(j) : nextQuoteNo(db.jobs, numbersGiven)), body, { lead: j.title });
 }
 
 // ---------- Invoice ----------
@@ -200,17 +200,16 @@ function printInvoice(id) {
   const j = db.jobs.find((x) => String(x.id) === String(id));
   if (!j || !me.owner) return;
   if (!j.invoiceNo) {
-    if (!confirm(`Create invoice ${nextInvoiceNo(db.jobs)} for ${j.title}?\n\nThe invoice number and date are saved on the job, so reprints show the same invoice.`)) return;
-    j.invoiceNo = nextInvoiceNo(db.jobs);
+    if (!confirm(`Create invoice ${nextInvoiceNo(db.jobs, numbersGiven)} for ${j.title}?\n\nThe invoice number and date are saved on the job, so reprints show the same invoice.`)) return;
+    j.invoiceNo = nextInvoiceNo(db.jobs, numbersGiven);
     j.invoiceDate = todayKey();
     save();
     render();
   }
   const info = db.company || {},
     t = jobTotals(j);
-  const days = Number(info.paymentDays) || 30,
-    due = addDays(j.invoiceDate, days);
-  const body = `<div class="grid"><div><h3>Bill to</h3>${billTo(j)}</div><div><h3>Invoice details</h3><b>Invoice no.</b> ${esc(j.invoiceNo)}<br><b>Invoice date</b> ${esc(pDate(j.invoiceDate))}<br><b>Payment due</b> ${esc(pDate(due))} (${days} days)<br><b>Event dates</b> ${esc(fmtRange(j))}${j.venue ? `<br><b>Venue</b> ${esc(j.venue)}` : ""}</div></div>
+  const ps = payStatus(j);
+  const body = `<div class="grid"><div><h3>Bill to</h3>${billTo(j)}</div><div><h3>Invoice details</h3><b>Invoice no.</b> ${esc(j.invoiceNo)}<br><b>Invoice date</b> ${esc(pDate(j.invoiceDate))}<br><b>Payment due</b> ${ps.dueNow && !ps.fully ? "Now" : esc(pDate(ps.dueDate))}${ps.depositOwed > 0 ? `<br><b>Deposit</b> ${money(ps.depositOwed)} due now` : ""}<br><b>Event dates</b> ${esc(fmtRange(j))}${j.venue ? `<br><b>Venue</b> ${esc(j.venue)}` : ""}</div></div>
     <h2>Services</h2>${billingTable(j)}
     <h2>How to pay</h2><div class="note">${bankText(info) ? `<b>Pay by bank transfer</b>\n${esc(bankText(info))}` : '<span class="warn">Add your bank details under Branding before sending this invoice.</span>'}
 Please use ${esc(j.invoiceNo)} as the payment reference.${info.paymentTerms ? "\n" + esc(info.paymentTerms) : ""}${info.vatNumber ? "" : "\nNot VAT registered: no VAT has been charged."}</div>`;

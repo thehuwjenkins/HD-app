@@ -500,10 +500,18 @@ export function quoteItemLines(job,inventory=[]){
 export const QUOTE_STYLES=[['category','By category (Audio, Lighting, Power, Crew…)','By category'],['itemised','Detailed (every item with its price)','Detailed: every item']];
 // Quote reference: HDE0082, HDE0083, … (one higher than any used so far, starting at HDE0082).
 export const QUOTE_NO_START=82;
-export function nextQuoteNo(jobs=[]){const n=jobs.reduce((m,j)=>Math.max(m,Number(String(j.quoteNo||'').replace(/\D/g,''))||0),QUOTE_NO_START-1)+1;return 'HDE'+String(n).padStart(4,'0');}
+// `used` is the highest number ever given out (kept by the server), so deleting a job never frees its number.
+export const numberOf=no=>Number(String(no||'').replace(/\D/g,''))||0;
+export const quoteNoText=n=>'HDE'+String(n).padStart(4,'0');
+export const invoiceNoText=n=>'HD-'+n;
+export function numbersUsed(jobs=[],used={}){
+  const top=(f,from)=>jobs.reduce((m,j)=>Math.max(m,numberOf(j[f])),Math.max(from,Number(used[f])||0));
+  return {quoteNo:top('quoteNo',QUOTE_NO_START-1),invoiceNo:top('invoiceNo',1000)};
+}
+export function nextQuoteNo(jobs=[],used={}){return quoteNoText(numbersUsed(jobs,used).quoteNo+1);}
 export function quoteRef(job){return job.quoteNo||'Ref '+job.id;}
 // Next invoice number: HD-1001, HD-1002, … (one higher than any used so far).
-export function nextInvoiceNo(jobs=[]){return 'HD-'+(jobs.reduce((m,j)=>Math.max(m,Number(String(j.invoiceNo||'').replace(/\D/g,''))||0),1000)+1);}
+export function nextInvoiceNo(jobs=[],used={}){return invoiceNoText(numbersUsed(jobs,used).invoiceNo+1);}
 // How many of an item are free for a job's dates (owned, minus out of service, kept in packages, and
 // the busiest moment of other bookings and kit still out). Without dates: what isn't out right now.
 export function freeFor(job,state,name){
@@ -534,20 +542,35 @@ export function cardFee(amount,company={},client={}){
 // balance is due a number of days before the event (company.balanceDays, default 7).
 // Jobs marked paid before payments were recorded (paidAt, no payments) count as paid in full.
 export const PAYMENT_STATUSES=['Payment due','Deposit due','Part paid','Paid','Overpaid','No charge'];
-export function paymentStatus(job,{vatRegistered=false,company={}}={}){
+// A late booking (made on or after the day the balance would be due) has no deposit: it's all due now.
+// nextDue says what to pay next and by when: {kind:'full'|'deposit'|'balance', amount, date}, or null.
+export function paymentStatus(job,{vatRegistered=false,company={},today=new Date().toISOString().slice(0,10)}={}){
   const r2=n=>Math.round(n*100)/100;
   const total=quoteSummary(job,{vatRegistered}).gross;
   const list=job.payments||[];
   let paid=r2(list.reduce((s,p)=>s+(p.kind==='refund'?-1:1)*(Number(p.amount)||0),0));
   if(!list.length&&job.paidAt)paid=total;
   const pct=Math.min(100,Math.max(0,Number(job.depositPct)||0));
-  const deposit=r2(total*pct/100);
+  let deposit=r2(total*pct/100);
   const days=Number.isFinite(Number(company.balanceDays))&&company.balanceDays!==''?Number(company.balanceDays):7;
   const start=/^\d{4}-\d\d-\d\d/.test(job.start||'')?job.start.slice(0,10):'';
-  const balanceDate=start?new Date(Date.parse(start+'T12:00:00Z')-days*86400000).toISOString().slice(0,10):'';
+  const plus=(day,n)=>new Date(Date.parse(day+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
+  let balanceDate=start?plus(start,-days):'';
+  // When it was booked: the acceptance or the invoice, whichever came first (today if neither yet).
+  const bookedOn=[job.acceptedAt,job.invoiceDate].filter(d=>/^\d{4}-\d\d-\d\d/.test(d||'')).map(d=>d.slice(0,10)).sort()[0]||today;
+  const invoiceDue=plus(/^\d{4}-\d\d-\d\d/.test(job.invoiceDate||'')?job.invoiceDate.slice(0,10):bookedOn,Number(company.paymentDays)||30);
+  const dueNow=deposit>0&&!!balanceDate&&balanceDate<=bookedOn;
+  if(dueNow){deposit=0;balanceDate=bookedOn;}
+  else if(!deposit&&balanceDate&&balanceDate<=bookedOn)balanceDate=invoiceDue; // no deposit asked for: the invoice's own terms
   const fully=total>0?paid>=total-0.005:!!job.paidAt;
   const status=total<=0?'No charge':paid>total+0.005?'Overpaid':fully?'Paid':paid>0.005?(paid<deposit-0.005?'Deposit due':'Part paid'):deposit>0?'Deposit due':'Payment due';
-  return {total,paid,due:Math.max(0,r2(total-paid)),deposit,depositOwed:Math.max(0,r2(deposit-paid)),balanceDate,fully,status,overpaid:Math.max(0,r2(paid-total))};
+  const due=Math.max(0,r2(total-paid)),depositOwed=Math.max(0,r2(deposit-paid));
+  // The day the whole amount has to be in by.
+  const dueDate=dueNow?bookedOn:deposit>0&&balanceDate?balanceDate:invoiceDue;
+  const nextDue=fully||!(due>0)?null
+    :depositOwed>0&&dueDate>=today?{kind:'deposit',amount:depositOwed,date:bookedOn}
+    :{kind:paid>0.005?'balance':'full',amount:due,date:dueDate};
+  return {total,paid,due,deposit,depositOwed,balanceDate,dueNow,dueDate,nextDue,fully,status,overpaid:Math.max(0,r2(paid-total))};
 }
 // The job with a payment added (or removed), and paidAt kept in step with whether it is now paid in full.
 export function withPayments(job,payments,opts={}){
@@ -605,4 +628,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

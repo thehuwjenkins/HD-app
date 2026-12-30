@@ -65,7 +65,6 @@ function jobPage(j) {
   const w = canWrite("jobs");
   const quotes = jobFamily(j);
   const docCount = jobDocCount(j);
-  const mail = quotes.reduce((n, q) => n + jobMailCount(q), 0);
   const plan = db.plans.find((p) => p.jobId === j.id);
   const c = db.clients.find((x) => String(x.id) === String(j.clientId));
   const project = j.projectId && projectOf(j.projectId);
@@ -79,13 +78,13 @@ function jobPage(j) {
   <div class="toolbar jp-back"><button class="btn small ghost" onclick="closeJobPage()">← ${back}</button></div>
   <section class="panel jp-head">
     <div class="jp-title"><div><h2>${esc(j.title)}</h2><div class="muted">${[j.quoteNo && esc(j.quoteNo), esc(j.client || "No client"), esc(fmtRange(j)), esc(j.venue || "")].filter(Boolean).join(" · ")}</div></div>${stageTag(j)}</div>
-    ${jobTimeline(j)}
+    ${jobTimeline(j)}${pastNote(j)}
     ${j.autoEmail && !j.autoEmail.ok ? `<p class="load-warn">Automatic email not sent: ${esc(j.autoEmail.error)}</p>` : ""}
     ${issues.length ? `<p><a href="#" class="tag warning" onclick="sortShortage(${j.id});return false">⚠ Short: ${issues.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")} · sort it</a></p>` : ""}
     ${w ? `<div class="toolbar jp-next">${nextActions(j)}<button class="btn small secondary" onclick="editJob(${j.id})">Edit job &amp; kit</button></div>` : ""}
     ${me.money ? `<div class="job-tiles">${tile(quotes.length > 1 ? "All quotes" : "Quote", money(quotes.reduce((s, q) => s + invoiceTotal(q), 0)))}${invoiced.length ? tile("Invoiced", money(invoiced.reduce((s, q) => s + invoiceTotal(q), 0))) + tile("Still to pay", money(invoiced.reduce((s, q) => s + payStatus(q).due, 0))) : ""}</div>` : ""}
   </section>
-  <nav class="jp-jump" aria-label="Parts of this job">${[["quotes", `Quotes (${quotes.length})`], ["docs", `Documents${docCount ? ` (${docCount})` : ""}`], ["emails", `Emails${mail ? ` (${mail})` : ""}`], ["actions", "Actions"], ["details", "Details"]].map(([k, l]) => `<button type="button" onclick="jobJump('${k}')">${l}</button>`).join("")}</nav>
+  <nav class="jp-jump" aria-label="Parts of this job">${[["quotes", `Quotes (${quotes.length})`], ["docs", `Documents${docCount ? ` (${docCount})` : ""}`], ["emails", `<span id="jpMailCount">${jobEmailLabel(j.id)}</span>`], ["actions", "Actions"], ["details", "Details"]].map(([k, l]) => `<button type="button" onclick="jobJump('${k}')">${l}</button>`).join("")}</nav>
   ${w ? `<section class="panel jp-create"><h3>Create new</h3><div class="toolbar">${me.money ? `<button class="btn small" onclick="newQuoteDialog(${j.id})">+ Quote</button>` : ""}<button class="btn small secondary" onclick="newJobDoc(${j.id},'ra')">+ Risk assessment</button><button class="btn small secondary" onclick="newJobDoc(${j.id},'ms')">+ Method statement</button><button class="btn small secondary" onclick="newJobDoc(${j.id})">+ Other document</button><button class="btn small secondary" onclick="uploadJobFile(${j.id})">Upload a file</button>${plan || !canWrite("plans") ? "" : `<button class="btn small secondary" onclick="planDialog(${j.id})">+ Event plan</button>`}</div></section>` : ""}
   <section class="panel" id="jp-quotes"><h3>Quotes and invoices</h3>${quotes.map((q) => jobQuoteRow(q, j)).join("")}${quotes.length > 1 ? `<p class="hint">Each quote has its own number, client link and invoice, and the client can accept them separately.</p>` : ""}</section>
   <section class="panel" id="jp-docs"><h3>Documents</h3>${jobDocRows(j)}</section>
@@ -122,7 +121,7 @@ function newQuoteDialog(id) {
       for (const f of ["clientId", "client", "contact", "venue", "start", "end", "load", "staffId", "projectId", "terms", "quoteStyle", "discountPct", "depositPct"]) if (j[f] !== undefined) q[f] = j[f];
       if (src) for (const f of ["discount", "discountPct", "depositPct", "clientNote", "quoteStyle"]) if (src[f] !== undefined) q[f] = src[f];
       const name = d.name.trim();
-      Object.assign(q, { id: uid(), parentJobId: j.id, quoteName: name, title: j.title + " · " + name, quoteNo: nextQuoteNo(db.jobs), stage: "enquiry", booking: "Draft", createdAt: new Date().toISOString(), kit: (src?.kit || []).map((k) => ({ ...k })) });
+      Object.assign(q, { id: uid(), parentJobId: j.id, quoteName: name, title: j.title + " · " + name, quoteNo: nextQuoteNo(db.jobs, numbersGiven), stage: "enquiry", booking: "Draft", createdAt: new Date().toISOString(), kit: (src?.kit || []).map((k) => ({ ...k })) });
       db.jobs.push(q);
       save();
       editJob(q.id);

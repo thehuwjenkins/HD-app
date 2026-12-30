@@ -1,6 +1,6 @@
 // Phase 2 data store: one table per collection, per-record saves with version checks,
 // and a before-image of every change so any save can be undone.
-import {validate} from '../public/app/stock.js';
+import {validate,numberOf,numbersUsed,quoteNoText,invoiceNoText} from '../public/app/stock.js';
 
 // App collection name -> table name.
 export const TABLES={jobs:'jobs',inventory:'inventory',staff:'staff',clients:'clients',tasks:'tasks',projects:'projects',packages:'packages',crewInvites:'crew_invites',crossHires:'cross_hires',quotes:'quotes',plans:'plans',jobReports:'job_reports',jobTemplates:'job_templates',shows:'shows'};
@@ -32,16 +32,25 @@ export async function currentState(env){
 // Load every record. Returns the workspace state the app works with, plus each record's version.
 export async function loadState(env){
   const tables=[...COLLECTIONS.map(c=>TABLES[c]),SETTINGS];
-  const results=await env.DB.batch(tables.map(t=>env.DB.prepare(t===SETTINGS?'SELECT key,version,data FROM settings ORDER BY key':`SELECT id,version,data FROM ${t} ORDER BY rowid`)));
+  const results=await env.DB.batch([...tables.map(t=>env.DB.prepare(t===SETTINGS?'SELECT key,version,data FROM settings ORDER BY key':`SELECT id,version,data FROM ${t} ORDER BY rowid`)),env.DB.prepare("SELECT value FROM meta WHERE key='numbers_used'")]);
   const state={},versions={};
   COLLECTIONS.forEach((c,i)=>{
     state[c]=[];versions[c]={};
     for(const r of results[i].results){state[c].push(JSON.parse(r.data));versions[c][r.id]=r.version;}
   });
   versions[SETTINGS]={};
-  for(const r of results.at(-1).results){state[r.key]=JSON.parse(r.data);versions[SETTINGS][r.key]=r.version;}
-  return {state,versions};
+  for(const r of results.at(-2).results){state[r.key]=JSON.parse(r.data);versions[SETTINGS][r.key]=r.version;}
+  // The highest quote and invoice numbers ever given out, including by jobs deleted since.
+  const saved=results.at(-1).results[0]?.value;
+  return {state,versions,numbers:numbersUsed(state.jobs,saved?JSON.parse(saved):{}),numbersSaved:saved??null};
 }
+
+// First time only: numbers used by jobs that were deleted before HQ kept this record.
+async function numbersFromHistory(env){
+  const {results}=await env.DB.prepare("SELECT json_extract(before,'$.quoteNo') AS quoteNo,json_extract(before,'$.invoiceNo') AS invoiceNo FROM record_history WHERE collection='jobs' AND before IS NOT NULL").all();
+  return numbersUsed(results);
+}
+const NUMBERS=[['quoteNo',quoteNoText],['invoiceNo',invoiceNoText]];
 
 // Check the shape of a change list sent by the browser.
 export function checkChanges(changes){
@@ -66,10 +75,12 @@ export function checkChanges(changes){
 
 // Apply a set of record changes atomically. Every change carries the version the browser last saw;
 // if any record has moved on since, nothing is written. Returns the new version of each record.
-export async function applyChanges(env,email,changes,{reason='save',summaryExtra={}}={}){
+// A new quote or invoice number that has been used before (say, two devices picked the same one) is swapped
+// for the next free one, listed in `renumbered`. With fixedNumbers it's a Conflict instead, so the caller retries.
+export async function applyChanges(env,email,changes,{reason='save',summaryExtra={},fixedNumbers=false}={}){
   checkChanges(changes);
   if(!changes.length)return {versions:[],saveId:null};
-  const {state,versions}=await loadState(env);
+  const {state,versions,numbers,numbersSaved}=await loadState(env);
   const before={};
   // Merge into the current state, checking versions as we go.
   for(const ch of changes){
@@ -88,6 +99,22 @@ export async function applyChanges(env,email,changes,{reason='save',summaryExtra
       else if(i<0)list.push(ch.data);else list[i]=ch.data;
     }
   }
+  let used=numbers;
+  if(numbersSaved===null){const h=await numbersFromHistory(env);used=numbersUsed([h],numbers);}
+  const renumbered=[];
+  if(reason!=='restore')for(const [f,text] of NUMBERS){
+    const fresh=changes.filter(ch=>ch.collection==='jobs'&&ch.op==='put'&&ch.data[f]&&ch.data[f]!==before['jobs:'+ch.id]?.[f]).sort((a,b)=>numberOf(a.data[f])-numberOf(b.data[f]));
+    for(const ch of fresh){
+      if(numberOf(ch.data[f])<=used[f]){
+        if(fixedNumbers)throw new Conflict();
+        ch.data={...ch.data,[f]:text(used[f]+1)};
+        state.jobs[state.jobs.findIndex(j=>j.id===ch.id)]=ch.data;
+        renumbered.push({id:ch.id,field:f,value:ch.data[f]});
+      }
+      used={...used,[f]:Math.max(used[f],numberOf(ch.data[f]))};
+    }
+  }
+  used=numbersUsed(state.jobs,used);
   try{validate(state);}catch(e){throw new Invalid(e.message);}
 
   const now=new Date().toISOString(),saveId=Date.now()*1000+Math.floor(Math.random()*1000);
@@ -105,12 +132,19 @@ export async function applyChanges(env,email,changes,{reason='save',summaryExtra
       .bind(saveId,now,email,reason,ch.collection,String(ch.id),op,prev===null?null:JSON.stringify(prev)));
     out.push({collection:ch.collection,id:ch.id,version:op==='delete'?null:ch.version+1});
   }
+  // Remember the highest numbers. If another save moved them on at the same moment, nothing is written.
+  const usedText=JSON.stringify(used);
+  if(numbersSaved===null)stmts.push(env.DB.prepare("INSERT INTO meta (key,value) VALUES ('numbers_used',?)").bind(usedText));
+  else if(usedText!==numbersSaved){
+    stmts.push(env.DB.prepare("UPDATE meta SET value=? WHERE key='numbers_used' AND value=?").bind(usedText,numbersSaved));
+    stmts.push(env.DB.prepare('INSERT INTO sync_guard (ok) VALUES (changes())'));
+  }
   stmts.push(env.DB.prepare('DELETE FROM sync_guard'));
   stmts.push(env.DB.prepare('INSERT INTO audit_log (at,email,action,revision,summary) VALUES (?,?,?,?,?)')
     .bind(now,email,reason,saveId,JSON.stringify({...summaryExtra,saveId,changes:summarise(changes,before)})));
   try{await env.DB.batch(stmts);}
   catch(e){if(/CHECK constraint|UNIQUE constraint|PRIMARY KEY/i.test(String(e?.message)))throw new Conflict();throw e;}
-  return {versions:out,saveId};
+  return {versions:out,saveId,numbers:used,renumbered};
 }
 
 const label=r=>String(r?.title??r?.name??r?.item??r?.id??'').slice(0,60);

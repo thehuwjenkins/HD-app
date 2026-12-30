@@ -168,20 +168,77 @@ export function splitQuoted(text) {
 }
 const addressOf = (s) => (String(s || '').match(/<([^<>\s]+@[^<>\s]+)>/)?.[1] || String(s || '').trim()).toLowerCase();
 
-// Also brings in the client's own emails: Gmail threads to or from the client's address in the last year
-// (up to 8), so the whole conversation shows, not only what HQ sent.
-export async function jobThread(env, jobId, clientEmail = '') {
+// Keep a Gmail thread on a job: every message goes in the mail log, so counts and replies include it.
+async function logThread(env, jobId, thread, account) {
+  const ours = (await env.DB.prepare("SELECT DISTINCT from_addr AS a FROM mail_log WHERE direction='out'").all()).results.map((r) => String(r.a || '').toLowerCase());
+  const mine = new Set([String(account || '').toLowerCase(), ...ours].filter(Boolean));
+  for (const m of thread.messages || []) {
+    const from = header(m, 'From'), out = mine.has(addressOf(from));
+    await env.DB.prepare('INSERT OR IGNORE INTO mail_log (job_id,kind,direction,at,by_email,from_addr,to_addr,subject,snippet,gmail_id,thread_id,message_id) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)')
+      .bind(String(jobId), out ? 'other' : 'reply', out ? 'out' : 'in', new Date(Number(m.internalDate) || Date.now()).toISOString(), out ? account : '', oneLine(from, 200), oneLine(header(m, 'To'), 300), oneLine(header(m, 'Subject'), 250), oneLine(decodeEntities(m.snippet || ''), 200), m.id, thread.id, header(m, 'Message-ID')).run();
+  }
+}
+const META = '?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=Message-ID';
+const plain = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+// Is this subject about this job? It must carry the job's quote or invoice number and its name: a few early
+// numbers were used by two jobs, so the number alone isn't proof.
+export function subjectIsJob(subject, job) {
+  const s = plain(subject), title = plain(job?.title);
+  return !!title && s.includes(title) && [job.quoteNo, job.invoiceNo].some((n) => n && new RegExp('(^|[^a-z0-9-])' + plain(n) + '(?![0-9])').test(s));
+}
+const mailAddress = (v) => (/^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(String(v || '').trim()) ? String(v).trim() : '');
+
+// Other conversations with this client in the last year that aren't on this job (or its other quotes).
+export async function otherThreads(env, job, jobs, clientEmail = '') {
+  const addr = mailAddress(clientEmail);
+  const {token, g} = await accessToken(env);
+  if (!addr || !hasScope(g, 'read')) return {threads: []};
+  const root = job.parentJobId || job.id;
+  const family = new Set(jobs.filter((j) => j.id === root || j.parentJobId === root).map((j) => String(j.id)));
+  const {results} = await env.DB.prepare("SELECT DISTINCT thread_id, job_id, kind FROM mail_log WHERE thread_id IS NOT NULL").all();
+  const owner = new Map(results.filter((r) => r.job_id != null).map((r) => [r.thread_id, String(r.job_id)]));
+  const alerts = new Set(results.filter((r) => r.kind === 'alert').map((r) => r.thread_id));
+  const found = (await gmail(token, '/threads?maxResults=15&q=' + encodeURIComponent(`{from:${addr} to:${addr} cc:${addr}} newer_than:1y`))).threads || [];
+  const list = found.filter((t) => !alerts.has(t.id) && !family.has(owner.get(t.id)));
+  const threads = (await Promise.all(list.map((t) => gmail(token, `/threads/${t.id}${META}`).catch(() => null)))).filter(Boolean).map((d) => {
+    const first = d.messages?.[0], last = d.messages?.at(-1), id = owner.get(d.id), other = id && jobs.find((j) => String(j.id) === id);
+    return {id: d.id, subject: header(first, 'Subject') || '(no subject)', from: header(last, 'From'), at: new Date(Number(last?.internalDate) || 0).toISOString(), count: d.messages?.length || 0,
+      snippet: oneLine(decodeEntities(last?.snippet || ''), 200), ...(other ? {jobId: other.id, jobTitle: other.title} : id ? {deletedJob: true} : {})};
+  });
+  return {threads: threads.sort((a, b) => b.at.localeCompare(a.at))};
+}
+// Put a conversation on a job by hand. One that's already on another job stays there.
+export async function attachThread(env, job, threadId, jobs) {
+  if (!/^[0-9a-f]{8,32}$/i.test(String(threadId))) throw fail('Unknown conversation');
+  const {token, g} = await accessToken(env);
+  if (!hasScope(g, 'read')) throw fail('Reconnect Google under Branding and allow Gmail first.', 409);
+  const {results} = await env.DB.prepare('SELECT DISTINCT job_id FROM mail_log WHERE thread_id=? AND job_id IS NOT NULL').bind(threadId).all();
+  if (results.some((r) => String(r.job_id) !== String(job.id) && jobs.some((j) => String(j.id) === String(r.job_id)))) throw fail('That conversation is already on another job.', 409);
+  await logThread(env, job.id, {id: threadId, ...(await gmail(token, `/threads/${threadId}${META}`))}, g.account);
+  await env.DB.prepare("UPDATE mail_log SET job_id=? WHERE thread_id=? AND kind<>'alert'").bind(String(job.id), threadId).run();
+  return {ok: true};
+}
+
+// Only this job's emails: the threads HQ sent or was told belong to it, plus any whose subject carries the
+// job's number and name (sent from Gmail directly). Everything else with the client is in otherThreads.
+export async function jobThread(env, jobId, job = null) {
   const id = String(jobId);
   const {results: rows} = await env.DB.prepare("SELECT kind,direction,at,from_addr AS fromAddr,to_addr AS toAddr,subject,snippet,thread_id AS threadId,gmail_id AS gmailId FROM mail_log WHERE job_id=? AND kind<>'alert' ORDER BY at ASC LIMIT 200").bind(id).all();
-  let threads = [...new Set(rows.map((r) => r.threadId).filter(Boolean))].slice(-5);
+  let threads = [...new Set(rows.map((r) => r.threadId).filter(Boolean))].slice(-20);
   let account = '', live = false, messages = [], error = '';
-  const addr = /^[^\s@<>"]+@[^\s@<>"]+\.[a-z]{2,}$/i.test(String(clientEmail).trim()) ? String(clientEmail).trim() : '';
   try {
     const {token, g} = await accessToken(env);
     account = g.account || '';
-    if (hasScope(g, 'read') && addr) {
-      const found = await gmail(token, '/threads?maxResults=8&q=' + encodeURIComponent(`{from:${addr} to:${addr} cc:${addr}} newer_than:1y`));
-      threads = [...new Set([...threads, ...(found.threads || []).map((t) => t.id)])];
+    const numbers = [job?.quoteNo, job?.invoiceNo].filter(Boolean);
+    if (hasScope(g, 'read') && numbers.length) {
+      const found = (await gmail(token, '/threads?maxResults=10&q=' + encodeURIComponent(`{${numbers.map((n) => `subject:"${n}"`).join(' ')}} newer_than:1y`))).threads || [];
+      for (const t of found.filter((x) => !threads.includes(x.id))) {
+        if (await env.DB.prepare('SELECT 1 AS x FROM mail_log WHERE thread_id=? LIMIT 1').bind(t.id).first()) continue; // on another job
+        const d = await gmail(token, `/threads/${t.id}${META}`);
+        if (!subjectIsJob(header(d.messages?.[0], 'Subject'), job)) continue;
+        await logThread(env, id, {...d, id: t.id}, account);
+        threads.push(t.id);
+      }
     }
     if (hasScope(g, 'read') && threads.length) {
       const ours = new Set([account, ...rows.filter((r) => r.direction === 'out').map((r) => addressOf(r.fromAddr))].filter(Boolean).map((a) => a.toLowerCase()));

@@ -31,7 +31,7 @@ const actAgo = (iso) => {
 function activityTags(j) {
   if (!hqAct) return "";
   const v = hqAct.views?.[String(j.id)] || {}, m = hqAct.mail?.[String(j.id)];
-  const kind = j.acceptedAt && j.invoiceNo ? "invoice" : "quote";
+  const kind = (j.acceptedAt || j.invoiceSentAt) && j.invoiceNo ? "invoice" : "quote";
   const sent = kind === "invoice" ? j.invoiceSentAt : j.quoteSentAt;
   const seen = v[kind];
   const out = [];
@@ -115,47 +115,63 @@ async function sendViaGmailApi(id, kind) {
   loadActivity(true);
 }
 
-// Follow-ups due: quotes sent 3+ days ago and not opened, quotes expiring within 5 days, invoices past due.
-// Each is left off for 3 days after a reminder.
+// Invoices waiting to be sent: created, or due because the job is booked or accepted.
+const invoiceToSend = (j) => !j.lostAt && !j.invoiceSentAt && !j.paidAt && (!!j.invoiceNo || !!j.acceptedAt || ["booked", "out", "returned", "invoiced"].includes(stageOf(j))) && !(me.money && payStatus(j).total <= 0);
+// Money that should be in by now (or tomorrow) on an invoice that's been sent: {kind, amount, date}, or null.
+function moneyDue(j, today = todayKey()) {
+  if (!me.money || j.lostAt || !j.invoiceNo || !j.invoiceSentAt) return null;
+  const n = payStatus(j).nextDue;
+  return n && n.date <= addDays(today, 1) ? n : null;
+}
+// Follow-ups due, most pressing first: invoices not sent, money owed, jobs whose dates have passed, then quotes
+// not opened after 3 days or about to expire. A reminder keeps that one off the list for 3 days.
 function followUps(today = todayKey()) {
   const out = [];
-  const recentlyChased = (j) => {
-    const r = hqAct?.mail?.[String(j.id)]?.lastReminder;
-    return r && Date.now() - Date.parse(r) < 3 * 86400000;
-  };
+  const add = (order, j, why, text) => out.push({ order, j, why, text });
+  const d = (s) => fmtDay(s, { day: "numeric", month: "short" });
   for (const j of db.jobs) {
-    if (recentlyChased(j)) continue;
+    if (j.lostAt) continue;
     const v = hqAct?.views?.[String(j.id)] || {};
-    if (j.quoteSentAt && !j.acceptedAt && ["quote", "enquiry"].includes(stageOf(j))) {
+    if (me.money && invoiceToSend(j)) add(0, j, "unsent", `${j.invoiceNo ? "Invoice " + j.invoiceNo : "Invoice"} not sent · ${money(payStatus(j).due)}`);
+    const past = datesPassed(j, today);
+    if (past) add(2, j, "past", `Dates passed ${d(jobDays(j)[1] || jobDays(j)[0])} · still at ${STAGE_LABELS[stageOf(j)]}`);
+    const r = hqAct?.mail?.[String(j.id)]?.lastReminder;
+    if (r && Date.now() - Date.parse(r) < 3 * 86400000) continue;
+    const n = moneyDue(j, today);
+    if (n) {
+      const what = { full: "", deposit: "Deposit ", balance: "Balance " }[n.kind] + money(n.amount);
+      const when = n.date < today ? (n.kind === "deposit" ? "owed since " : "overdue since ") + d(n.date) : n.date === today ? "due today" : "due tomorrow";
+      add(1, j, n.date < today ? "overdue" : "due", `Invoice ${j.invoiceNo} · ${what} ${when}${hqAct && !v.invoice ? " · not opened" : ""}`);
+    }
+    if (!past && j.quoteSentAt && !j.acceptedAt && ["quote", "enquiry"].includes(stageOf(j))) {
       const sent = j.quoteSentAt.slice(0, 10), expires = addDays(sent, 30), days = Math.round((Date.parse(today) - Date.parse(sent)) / 86400000);
       if (expires < today) continue;
-      if (!v.quote && days >= 3) out.push({ j, why: "unopened", text: `Quote not opened · sent ${days} days ago` });
-      else if (addDays(today, 5) >= expires) out.push({ j, why: "expiring", text: `Quote expires ${fmtDay(expires, { day: "numeric", month: "short" })}${v.quote ? " · opened " + v.quote.visits + "×" : ""}` });
-    }
-    if (me.money && j.invoiceNo && j.invoiceSentAt && !j.paidAt && j.invoiceDate) {
-      const due = addDays(j.invoiceDate, Number(db.company?.paymentDays) || 30);
-      if (due <= addDays(today, 1) && !paymentStatus(j, { vatRegistered: !!db.company?.vatNumber, company: db.company || {} }).fully)
-        out.push({ j, why: due < today ? "overdue" : "due", text: due < today ? `Invoice ${j.invoiceNo} overdue since ${fmtDay(due, { day: "numeric", month: "short" })}${v.invoice ? "" : " · not opened"}` : `Invoice ${j.invoiceNo} due ${due === today ? "today" : "tomorrow"}` });
+      if (hqAct && !v.quote && days >= 3) add(3, j, "unopened", `Quote not opened · sent ${days} days ago`);
+      else if (addDays(today, 5) >= expires) add(3, j, "expiring", `Quote expires ${d(expires)}${v.quote ? " · opened " + v.quote.visits + "×" : ""}`);
     }
   }
-  return out;
+  return out.sort((a, b) => a.order - b.order);
 }
 function followUpPanel() {
   if (!me.owner) return "";
-  const list = followUps();
-  if (!hqAct) return "";
+  const list = followUps(), max = 12;
+  const act = (f) => f.why === "unsent" ? `<button class="btn small" onclick="sendToClient(${f.j.id},'invoice')">Send invoice</button>` : f.why === "past" ? `<div class="toolbar">${pastActions(f.j)}</div>` : `<button class="btn small" onclick="sendToClient(${f.j.id},'reminder','${f.why}')">Send reminder</button>`;
   return panel("Follow-ups", list.length
-    ? list.slice(0, 8).map((f) => `<div class="line"><div><b>${esc(f.j.title)}</b><div class="muted">${esc(f.j.client || "")} · ${esc(f.text)}</div></div><button class="btn small" onclick="sendToClient(${f.j.id},'reminder','${f.why}')">Send reminder</button></div>`).join("") + (list.length > 8 ? `<p class="muted">and ${list.length - 8} more</p>` : "")
-    : '<p class="muted">Nothing to chase. Quotes not opened after 3 days, quotes about to expire and invoices past due show here.</p>');
+    ? list.slice(0, max).map((f) => `<div class="line${f.why === "past" ? " fu-past" : ""}"><div><a href="#" onclick="openJob(${(parentJob(f.j) || f.j).id});return false"><b>${esc(f.j.title)}</b></a><div class="muted">${esc(f.j.client || "")}${f.j.client ? " · " : ""}${esc(f.text)}</div></div>${act(f)}</div>`).join("") + (list.length > max ? `<p class="muted">and ${list.length - max} more</p>` : "")
+    : '<p class="muted">Nothing to chase. Invoices to send, money owed, jobs whose dates have passed and quotes waiting on a client show here.</p>');
 }
 // The reminder wording for each kind of follow-up.
 function reminderText(j, why, link, c, co) {
   const hi = "Hello" + (c.name ? " " + c.name.split(" ")[0] : "") + ",";
   const total = money(quoteSummary(j, { vatRegistered: !!db.company?.vatNumber }).gross);
-  if (j.invoiceNo && j.acceptedAt)
+  const n = payStatus(j).nextDue;
+  const owed = n?.kind === "deposit" ? `has a deposit of ${money(n.amount)} to pay to secure your booking`
+    : n && n.amount < payStatus(j).total ? `has a balance of ${money(n.amount)} ${why === "overdue" ? "now overdue" : "due very soon"}`
+    : payStatus(j).dueNow ? "is due now" : why === "overdue" ? "is now overdue" : "is due very soon";
+  if (j.invoiceNo && (j.acceptedAt || j.invoiceSentAt))
     return {
       subject: `Re: Invoice ${j.invoiceNo}: ${j.title}`,
-      body: `${hi}\n\nA quick reminder that invoice ${j.invoiceNo} for ${j.title} (${total}) is ${why === "overdue" ? "now overdue" : "due very soon"}. You can view it and pay here:\n${link}\n\nPlease use ${j.invoiceNo} as the payment reference. If it's already been paid, thank you, and please ignore this email.\n\nKind regards,\n${co}`,
+      body: `${hi}\n\nA quick reminder that invoice ${j.invoiceNo} for ${j.title} (${total}) ${owed}. You can view it and pay here:\n${link}\n\nPlease use ${j.invoiceNo} as the payment reference. If it's already been paid, thank you, and please ignore this email.\n\nKind regards,\n${co}`,
     };
   const expires = j.quoteSentAt ? fmtDay(addDays(j.quoteSentAt.slice(0, 10), 30), { day: "numeric", month: "long" }) : "";
   return {

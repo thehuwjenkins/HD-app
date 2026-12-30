@@ -1,6 +1,8 @@
 // Saving: after every change the app calls save(). Instead of sending the whole workspace,
 // save() compares each record with the last saved copy and sends only the records that changed.
 const COLLECTIONS = ["jobs", "inventory", "staff", "clients", "tasks", "projects", "packages", "crewInvites", "crossHires", "quotes", "plans", "jobReports", "jobTemplates", "shows"];
+// Highest quote and invoice numbers ever given out. Kept up as jobs change, so a deleted job's number isn't reused.
+let numbersGiven = numbersUsed(db.jobs, boot.numbers);
 let writes = Promise.resolve(),
   pending = 0,
   failed = false;
@@ -48,6 +50,7 @@ window.addEventListener("beforeunload", (e) => {
 
 function save() {
   if (failed) return;
+  numbersGiven = numbersUsed(db.jobs, numbersGiven);
   pending++;
   $("syncState").textContent = "Saving…";
   writes = writes
@@ -62,13 +65,15 @@ function save() {
         body: JSON.stringify({ changes: body }),
       });
       if (!res.ok) throw Error((await res.text()).slice(0, 300));
-      const { versions, access } = await res.json();
+      const { versions, access, numbers, renumbered } = await res.json();
       if (access) accessSyncResult(access);
       versions.forEach((v, i) => {
         const ch = changes[i];
         if (v.version === null) synced[ch.collection].delete(ch.id);
         else synced[ch.collection].set(ch.id, { json: ch.json, version: v.version });
       });
+      numbersGiven = numbersUsed(db.jobs, { quoteNo: Math.max(numbersGiven.quoteNo, numbers?.quoteNo || 0), invoiceNo: Math.max(numbersGiven.invoiceNo, numbers?.invoiceNo || 0) });
+      if (renumbered?.length) takeNewNumbers(renumbered);
     })
     .catch((err) => {
       failed = true;
@@ -79,6 +84,18 @@ function save() {
       pending--;
       if (!pending && !failed) $("syncState").textContent = "All changes saved";
     });
+}
+
+// Another device (or a website enquiry) had just used a number picked here: show the one the server gave instead.
+function takeNewNumbers(list) {
+  for (const { id, field, value } of list) {
+    const j = db.jobs.find((x) => x.id === id), saved = synced.jobs.get(id);
+    if (j) j[field] = value;
+    if (saved) saved.json = JSON.stringify({ ...JSON.parse(saved.json), [field]: value });
+    if (j) toast(`<b>${esc(j.title)}</b> is now ${field === "invoiceNo" ? "invoice" : "quote"} ${esc(value)}: the number before it had just been used.`);
+  }
+  $("sendDialog")?.remove(); // its text has the old number
+  render();
 }
 
 // Upload an image to file storage; resolves to its /files/... address.

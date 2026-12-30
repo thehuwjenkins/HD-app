@@ -338,7 +338,7 @@ function saveInvoiceOnly(e, projectId, jobId) {
   else {
     const now = new Date().toISOString();
     j = { id: uid(), ...fields, projectId, invoiceOnly: true, stage: "invoiced", booking: "Returned", terms: "none", notes: "", load: "",
-      invoiceNo: nextInvoiceNo(db.jobs), invoiceDate: todayKey(), acceptedAt: now, acceptedBy: "Invoice raised directly", acceptedVia: "invoice" };
+      invoiceNo: nextInvoiceNo(db.jobs, numbersGiven), invoiceDate: todayKey(), acceptedAt: now, acceptedBy: "Invoice raised directly", acceptedVia: "invoice" };
     db.jobs.push(j);
   }
   save();

@@ -61,7 +61,7 @@ test('per-record save through the API', async () => {
   const job = {...sampleState().jobs[0], venue: 'Main Field'};
   const r = await call(env, OWNER, 'POST', '/api/changes', {changes: [{collection: 'jobs', id: 30, op: 'put', version: 1, data: job}]});
   assert.equal(r.status, 200);
-  assert.deepEqual(await r.json(), {versions: [{collection: 'jobs', id: 30, version: 2}]});
+  assert.deepEqual(await r.json(), {versions: [{collection: 'jobs', id: 30, version: 2}], numbers: {quoteNo: 81, invoiceNo: 1000}, renumbered: []});
   const stale = await call(env, OWNER, 'POST', '/api/changes', {changes: [{collection: 'jobs', id: 30, op: 'put', version: 1, data: job}]});
   assert.equal(stale.status, 409);
   const bad = structuredClone(job); bad.kit[0].qty = 0;

@@ -75,7 +75,7 @@ function render(state, job, msg = '') {
   const c = state.clients.find((x) => String(x.id) === String(job.clientId)) || {};
   const q = quoteSummary(job, {vatRegistered: !!co.vatNumber});
   const accepted = !!job.acceptedAt;
-  const isInvoice = accepted && job.invoiceNo;
+  const isInvoice = showsInvoice(job);
   const contact = [co.address, [co.phone, co.email].filter(Boolean).join(' · '), co.website].filter(Boolean).map(e).join('<br>');
   const ref = isInvoice ? job.invoiceNo : quoteRef(job);
   const itemRows = () => quoteItemLines(job, state.inventory || []).map((g) => g.package
@@ -86,7 +86,8 @@ function render(state, job, msg = '') {
   const totals = `<table class="totals"><tbody>${q.discount ? `<tr><td>Subtotal</td><td class="num">${money(q.sub)}</td></tr><tr><td>Discount</td><td class="num">−${money(q.discount)}</td></tr>` : ''}<tr><td>Total ex VAT</td><td class="num">${money(q.net)}</td></tr>${co.vatNumber ? `<tr><td>VAT at 20%</td><td class="num">${money(q.vat)}</td></tr>` : `<tr><td>VAT (not VAT registered)</td><td class="num">${money(0)}</td></tr>`}<tr class="grand"><td>${co.vatNumber ? 'Total inc VAT' : 'Total'}</td><td class="num">${money(q.gross)}</td></tr></tbody></table>`;
   const billTo = [c.company, c.name || job.client, c.address, c.email, c.phone].filter(Boolean).map(e).join('<br>') || e(job.client || '');
   const validUntil = job.quoteSentAt ? day(addDays(job.quoteSentAt, QUOTE_DAYS)) : '';
-  const due = isInvoice ? day(addDays(job.invoiceDate + 'T12:00:00Z', Number(co.paymentDays) || 30)) : '';
+  const owed = isInvoice ? paymentStatus(job, {vatRegistered: !!co.vatNumber, company: co}) : null;
+  const due = owed ? (owed.dueNow && !owed.fully ? 'now' : day(owed.dueDate)) : '';
   let after = '';
   const terms = jobTerms(job, co, c);
   const signed = job.termsAgreed ? `<p class="signed">${e(job.termsAgreed.title)} agreed electronically by <b>${e(job.termsAgreed.name)}</b> on ${e(stamp(job.termsAgreed.at))}. <a href="/q/${job.quoteToken}/terms">View or print the signed terms</a></p>` : '';
@@ -96,7 +97,7 @@ function render(state, job, msg = '') {
     if (ps.fully) {
       after = `${payments}<p class="ok">Paid in full. Thank you!</p>`;
     } else {
-      const schedule = ps.depositOwed > 0 ? `<div class="note"><b>Deposit of ${money(ps.depositOwed)} due now</b> to secure your booking.${ps.balanceDate ? `\nBalance of ${money(Math.max(0, ps.due - ps.depositOwed))} due by ${e(day(ps.balanceDate))}.` : ''}</div>` : ps.balanceDate && ps.paid > 0 ? `<div class="note">Balance of <b>${money(ps.due)}</b> due by ${e(day(ps.balanceDate))}.</div>` : '';
+      const schedule = ps.dueNow ? `<div class="note"><b>${money(ps.due)} due now.</b> Your event is coming up soon, so the full amount is due straight away.</div>` : ps.depositOwed > 0 ? `<div class="note"><b>Deposit of ${money(ps.depositOwed)} due now</b> to secure your booking.${ps.balanceDate ? `\nBalance of ${money(Math.max(0, ps.due - ps.depositOwed))} due by ${e(day(ps.balanceDate))}.` : ''}</div>` : ps.balanceDate && ps.paid > 0 ? `<div class="note">Balance of <b>${money(ps.due)}</b> due by ${e(day(ps.balanceDate))}.</div>` : '';
       const card = stripeEnabled && ps.due > 0 ? (() => {
         const full = cardCharge(state, job, 'full'), dep = ps.depositOwed > 0 && ps.depositOwed < ps.due ? cardCharge(state, job, 'deposit') : null;
         const btn = (ch, part, label) => `<form method="post" action="/q/${job.quoteToken}/pay" style="display:inline-block;margin:10px 10px 0 0"><input type="hidden" name="part" value="${part}"><button${part === 'full' && dep ? ' class="plain"' : ''}>${label} ${money(ch.total)}</button></form>`;
@@ -132,12 +133,15 @@ Please use ${e(job.invoiceNo)} as the payment reference.${co.paymentTerms ? '\n'
     <div class="actions"><button class="plain" type="button" onclick="print()">Print / save as PDF</button></div>`);
 }
 
+// The client's link shows the invoice once they've accepted, or once an invoice has been sent to them.
+const showsInvoice = (job) => !!job.invoiceNo && !!(job.acceptedAt || job.invoiceSentAt);
+
 // What accepting does: books the job (if the stock allows), creates the invoice and records who accepted.
-export function acceptedJob(state, job, by, via) {
+export function acceptedJob(state, job, by, via, numbers) {
   const now = new Date().toISOString();
   // Accepting is the client's agreement to pay, so the invoice is always created, even when the kit
   // can't be booked automatically (Huw then sorts the stock: cross-hire, swap, or change the dates).
-  const base = {...job, acceptedAt: job.acceptedAt || now, acceptedBy: by, acceptedVia: via, invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs), invoiceDate: job.invoiceDate || now.slice(0, 10)};
+  const base = {...job, acceptedAt: job.acceptedAt || now, acceptedBy: by, acceptedVia: via, invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs, numbers), invoiceDate: job.invoiceDate || now.slice(0, 10)};
   const booked = {...base, stage: 'booked', booking: 'Reserved'};
   const [a, b] = bounds(booked);
   const problem = !(b > a) ? 'Event dates are needed before booking.' : !(booked.kit || []).length ? 'No equipment on the job yet.' : '';
@@ -155,9 +159,11 @@ export function acceptanceEmail(state, job, origin) {
   const q = quoteSummary(job, opts), ps = paymentStatus(job, opts);
   const link = origin + '/q/' + job.quoteToken;
   const first = (c.name || job.client || '').trim().split(/\s+/)[0];
-  const due = day(addDays(job.invoiceDate + 'T12:00:00Z', Number(co.paymentDays) || 30));
+  const due = day(ps.dueDate);
   const when = job.start ? ' (' + day(job.start) + ')' : '';
-  const pay = ps.depositOwed > 0 && ps.depositOwed < q.gross
+  const pay = ps.dueNow
+    ? `As your event is coming up soon, the full amount of ${money(ps.due)} is due now.`
+    : ps.depositOwed > 0 && ps.depositOwed < q.gross
     ? `A deposit of ${money(ps.depositOwed)} is due now to secure your booking${ps.balanceDate ? `, and the balance of ${money(q.gross - ps.depositOwed)} by ${day(ps.balanceDate)}` : ''}.`
     : `Payment is due within ${Number(co.paymentDays) || 30} days, by ${due}.`;
   const t = job.termsAgreed;
@@ -201,14 +207,14 @@ export async function handleClientLink(req, env, url) {
   const accept = action === 'accept';
   stripeEnabled = stripeReady(env);
   for (let attempt = 0; attempt < 2; attempt++) {
-    let {state, versions} = await loadState(env);
+    let {state, versions, numbers} = await loadState(env);
     let job = findJob(state, token);
     if (!job) return page(shell('Not found', '<p>This quote link is no longer active. Please contact HD Events.</p>'), 404);
     const back = (q = '') => Response.redirect(url.origin + '/q/' + token + q, 303);
     if (action === 'terms') return job.termsAgreed ? page(termsPage(state, job)) : back();
     // The page's "seen" ping: record the view. It shows on the job in HQ (no email alert).
     if (action === 'seen') {
-      const kind = job.acceptedAt && job.invoiceNo ? 'invoice' : 'quote';
+      const kind = showsInvoice(job) ? 'invoice' : 'quote';
       await recordView(env, req, job.id, kind).catch(() => ({}));
       return new Response(null, {status: 204, headers: {'cache-control': 'no-store'}});
     }
@@ -250,20 +256,20 @@ export async function handleClientLink(req, env, url) {
     const form = await req.formData().catch(() => null);
     const name = String(form?.get('name') || '').trim().slice(0, 80);
     if (!name || form.get('agree') !== 'on') return page(render(state, job, ''), 400);
-    let {job: next} = acceptedJob(state, job, name, 'client link');
+    let {job: next} = acceptedJob(state, job, name, 'client link', numbers);
     const at = new Date().toISOString();
     // Filled in from the accepted job (it now has its invoice number) and signed with the name they typed.
     const terms = jobTerms(next, state.company || {}, state.clients.find((x) => String(x.id) === String(job.clientId)) || {}, {name, at});
     const termsAgreed = terms ? {kind: terms.kind, title: terms.title, text: terms.text, hash: await sha256(terms.text), name, at, ip: req.headers.get('cf-connecting-ip') || '', ua: String(req.headers.get('user-agent') || '').slice(0, 200)} : undefined;
     if (termsAgreed) next = {...next, termsAgreed};
     try {
-      const r = await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: next}], {reason: 'client accepted quote'});
+      const r = await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: next}], {reason: 'client accepted quote', fixedNumbers: true});
       await confirmAcceptance(env, state, next, r.versions?.[0]?.version, url.origin);
       return Response.redirect(url.origin + '/q/' + token + '?accepted=1', 303);
     } catch (err) {
       if (err instanceof Conflict && attempt === 0) continue; // someone saved at the same moment: try once more
       if (err instanceof Invalid) {
-        const fallback = {...job, ...(termsAgreed ? {termsAgreed} : {}), acceptedAt: new Date().toISOString(), acceptedBy: name, acceptedVia: 'client link', invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs), invoiceDate: job.invoiceDate || new Date().toISOString().slice(0, 10), needsBooking: 'Accepted, but could not be booked automatically: ' + err.message};
+        const fallback = {...job, ...(termsAgreed ? {termsAgreed} : {}), acceptedAt: new Date().toISOString(), acceptedBy: name, acceptedVia: 'client link', invoiceNo: job.invoiceNo || nextInvoiceNo(state.jobs, numbers), invoiceDate: job.invoiceDate || new Date().toISOString().slice(0, 10), needsBooking: 'Accepted, but could not be booked automatically: ' + err.message};
         const r = await applyChanges(env, 'client: ' + name, [{collection: 'jobs', id: job.id, op: 'put', version: versions.jobs[job.id], data: fallback}], {reason: 'client accepted quote'});
         await confirmAcceptance(env, state, fallback, r.versions?.[0]?.version, url.origin);
         return Response.redirect(url.origin + '/q/' + token + '?accepted=1', 303);

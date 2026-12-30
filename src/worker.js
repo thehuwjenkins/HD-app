@@ -15,7 +15,7 @@ import {handleSignup,signupCount,listSignups,deleteSignups,LISTS} from './signup
 import {handleEnquiry} from './enquiries.js';
 import {connectRedirect,finishConnect,googleStatus,disconnect,saveToDrive,eventFolderLink,offsiteBackup,offsiteStatus,REF as DRIVE_REF} from './google.js';
 import {submitSitemap,sitemapStatus} from './searchconsole.js';
-import {sendMail,syncReplies,mailSummary,jobMail,jobThread,googleTest} from './gmail.js';
+import {sendMail,syncReplies,mailSummary,jobMail,jobThread,otherThreads,attachThread,googleTest} from './gmail.js';
 import {viewSummary,jobViews} from './tracking.js';
 import {syncCalendar} from './calendar.js';
 import {STATIC} from './static.gen.js';
@@ -64,7 +64,7 @@ async function api(req,env,url,email,owner){
   if(!owner&&migrated)who=whoIs(env,email,(await loadState(env)).state);
   const member=who.kind==='member';
   if(!owner&&!member)return reply('Forbidden',403);
-  if(member&&!['/api/changes','/api/activity','/api/activity/job','/api/mail/thread','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
+  if(member&&!['/api/changes','/api/activity','/api/activity/job','/api/mail/thread','/api/mail/other','/api/files','/api/ai/image','/api/ai/show','/api/google/status','/api/google/save','/api/signups','/api/signups/delete'].includes(path))return reply('Forbidden',403);
 
   if(method==='POST'&&path==='/api/migrate'){
     const denied=writeCheck(req,url,owner);if(denied)return denied;
@@ -86,7 +86,7 @@ async function api(req,env,url,email,owner){
       // Adding or removing crew or team members updates who can sign in.
       let access;
       if(changes.some(ch=>ch.collection==='staff'||(ch.collection==='settings'&&ch.id==='access')))access=await syncAccess(env,(await loadState(env)).state);
-      return json({versions:r.versions,access});
+      return json({versions:r.versions,access,numbers:r.numbers,renumbered:r.renumbered});
     });
   }
   if(method==='PUT'&&path==='/api/workspace')return reply('HD Events HQ has been updated. Reload the page; your last change was not saved.',410);
@@ -151,14 +151,24 @@ async function api(req,env,url,email,owner){
     return json({views:await jobViews(env,id),mail:await jobMail(env,id)});
   }
   // The whole email conversation on one job, for the job's Email tab.
-  if(method==='GET'&&path==='/api/mail/thread'){
+  if(method==='GET'&&(path==='/api/mail/thread'||path==='/api/mail/other')){
     if(!owner&&!who.sections?.includes('jobs'))return reply('Forbidden',403);
     const id=url.searchParams.get('id')||'';
     if(!/^\d{1,20}$/.test(id))return reply('Unknown job',400);
     return guarded(async()=>{
       const {state}=await loadState(env);
       const j=state.jobs.find(x=>String(x.id)===id),c=j&&state.clients.find(x=>String(x.id)===String(j.clientId));
-      return json(await jobThread(env,id,c?.email||''));
+      if(path==='/api/mail/other')return j?json(await otherThreads(env,j,state.jobs,c?.email||'')):reply('Unknown job',404);
+      return json(await jobThread(env,id,j));
+    });
+  }
+  // "This is about this job": put one of the client's other conversations on the job.
+  if(method==='POST'&&path==='/api/mail/attach'){
+    const denied=writeCheck(req,url,owner);if(denied)return denied;
+    return guarded(async()=>{
+      const b=await readJson(req,10_000),{state}=await loadState(env);
+      const j=state.jobs.find(x=>String(x.id)===String(b.jobId));
+      return j?json(await attachThread(env,j,b.threadId,state.jobs)):reply('Unknown job',404);
     });
   }
   // Send an email from the owner's Google Workspace address (quotes, invoices, reminders).
@@ -243,8 +253,8 @@ async function offsiteView(env){
 }
 
 // The full app, with only the data this person may see.
-function ownerPage({state,versions},who){
-  const safe=JSON.stringify({state,versions,me:describe(who)}).replaceAll('<','\\u003c');
+function ownerPage({state,versions,numbers},who){
+  const safe=JSON.stringify({state,versions,numbers,me:describe(who)}).replaceAll('<','\\u003c');
   // Map tile servers (OpenStreetMap) require a referrer; send only the site's origin, never the path.
   return reply(template.replace('/*BOOTSTRAP*/null',()=>safe),200,'text/html;charset=utf-8',{'referrer-policy':'strict-origin'});
 }
@@ -286,7 +296,7 @@ async fetch(req,env){
   }
   if(await isMigrated(env)){
     const full=await loadState(env),who=whoIs(env,email,full.state);
-    if(who.kind==='member')return ownerPage(visibleState(full.state,full.versions,who),who);
+    if(who.kind==='member')return ownerPage({...visibleState(full.state,full.versions,who),numbers:full.numbers},who);
   }
   const state=await currentState(env);
   if(!state)return reply('Workspace setup is incomplete',503);

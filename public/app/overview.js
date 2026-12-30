@@ -4,7 +4,7 @@ function overviewFacts() {
     wkFrom = weekStart(today),
     wkTo = addDays(wkFrom, 6),
     soon = addDays(today, 7);
-  const byStage = Object.fromEntries(STAGES.map((s) => [s, db.jobs.filter((j) => stageOf(j) === s)]));
+  const byStage = Object.fromEntries(STAGES.map((s) => [s, db.jobs.filter((j) => stageOf(j) === s && !j.lostAt)]));
   const week = db.jobs
     .filter((j) => stageOf(j) !== "invoiced" && overlaps(j, wkFrom, wkTo))
     .sort((a, b) => (a.start || "").localeCompare(b.start || ""));
@@ -27,9 +27,9 @@ function overviewFacts() {
   const nextWeek = db.jobs.filter((j) => !isQuoteOnly(j) && overlaps(j, addDays(wkFrom, 7), addDays(wkFrom, 13))).sort(byStart);
   const awaitingReply = byStage.quote.filter((j) => !j.acceptedAt);
   const quotesToSend = byStage.enquiry;
-  const invoicesToSend = db.jobs.filter((j) => ["booked", "out", "returned", "invoiced"].includes(stageOf(j)) && !j.invoiceSentAt);
-  const unpaid = db.jobs.filter((j) => j.invoiceSentAt && !j.paidAt);
-  const overdueInvoices = unpaid.filter((j) => j.invoiceDate && addDays(j.invoiceDate, Number(db.company?.paymentDays) || 30) < today);
+  const invoicesToSend = db.jobs.filter(invoiceToSend);
+  const unpaid = db.jobs.filter((j) => j.invoiceSentAt && !j.paidAt && !j.lostAt);
+  const overdueInvoices = unpaid.filter((j) => (moneyDue(j, today)?.date || "9") < today);
   return { today, wkFrom, wkTo, byStage, week, short, open, overdue, dueSoon, quotes, toInvoice, shouldBeOut, upcoming, thisWeek, nextWeek, awaitingReply, quotesToSend, invoicesToSend, unpaid, overdueInvoices };
 }
 

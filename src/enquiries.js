@@ -48,7 +48,7 @@ export async function handleEnquiry(req, env) {
     'Type: ' + f.type, f.guests && 'Guests: ' + f.guests, f.phone && 'Phone: ' + f.phone, f.page && 'Sent from: ' + f.page, '', f.message].filter((x) => x !== false && x != null).join('\n').trim();
   let job;
   for (let attempt = 0; attempt < 2; attempt++) {
-    const {state, versions} = await loadState(env);
+    const {state, numbers} = await loadState(env);
     const changes = [];
     let client = f.email ? state.clients.find((c) => String(c.email || '').toLowerCase() === f.email)
       : state.clients.find((c) => phoneKey(c.phone) === phoneKey(f.phone));
@@ -59,9 +59,9 @@ export async function handleEnquiry(req, env) {
     const id = Date.now() + 10000 + Math.floor(Math.random() * 10000);
     job = {id, title: (f.company || f.name) + ' · ' + f.type, clientId: client.id, client: client.name, venue: f.venue,
       ...(f.date ? {start: f.date + 'T09:00', end: f.date + 'T23:00'} : {}), stage: 'enquiry', booking: 'Draft', kit: [], notes,
-      quoteNo: nextQuoteNo(state.jobs), source: wa ? 'whatsapp' : 'website', createdAt: new Date().toISOString()};
+      quoteNo: nextQuoteNo(state.jobs, numbers), source: wa ? 'whatsapp' : 'website', createdAt: new Date().toISOString()};
     changes.push({collection: 'jobs', id, op: 'put', version: 0, data: job});
-    try { await applyChanges(env, 'website enquiry: ' + (f.email || f.phone), changes, {reason: 'website enquiry'}); break; }
+    try { await applyChanges(env, 'website enquiry: ' + (f.email || f.phone), changes, {reason: 'website enquiry', fixedNumbers: true}); break; }
     catch (err) { if (err instanceof Conflict && attempt === 0) continue; throw err; }
   }
   const text = `${wa ? 'New WhatsApp enquiry from the website. Their message should also be in your WhatsApp.' : 'New enquiry from the website.'}

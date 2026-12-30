@@ -3,7 +3,7 @@ function pipeline() {
   const today = todayKey();
   const cols = STAGES.map((st, i) => {
     const list = db.jobs
-      .filter((j) => stageOf(j) === st)
+      .filter((j) => stageOf(j) === st && !j.lostAt)
       .sort((a, b) => (a.start || "9999").localeCompare(b.start || "9999"));
     const total = list.reduce((s, j) => s + jobValue(j), 0);
     const cards = list
@@ -25,6 +25,46 @@ function moveStage(id, dir) {
   if (!j) return;
   moveTo(id, STAGES[STAGES.indexOf(stageOf(j)) + dir]);
 }
+// ---------- Jobs whose dates have passed ----------
+// Still at enquiry, quote or booked after the last day: HQ asks what happened. (Kit still out is a late return.)
+function datesPassed(j, today = todayKey()) {
+  const end = jobDays(j)?.[1] || jobDays(j)?.[0];
+  return !!end && end < today && !j.lostAt && !j.invoiceOnly && !isQuoteOnly(j) && ["enquiry", "quote", "booked"].includes(stageOf(j));
+}
+function pastActions(j) {
+  const b = (label, fn, cls = "") => `<button class="btn small ${cls}" onclick="${fn}">${label}</button>`;
+  const booked = stageOf(j) === "booked";
+  return b(booked ? "It's finished" : "It went ahead", `wentAhead(${j.id})`) + b("Change the dates", `editJob(${j.id})`, "secondary") + b("Didn't go ahead", `didntGoAhead(${j.id})`, "secondary");
+}
+const pastNote = (j) => (datesPassed(j) ? `<p class="load-warn">The dates have passed and this job is still at ${esc(STAGE_LABELS[stageOf(j)])}. Did it go ahead?</p>` : "");
+function wentAhead(id) {
+  const j = db.jobs.find((x) => x.id === id);
+  if (!j) return;
+  const next = stagedJob(j, "returned");
+  // Nobody recorded when the quote went or the kit moved, so don't invent today's date for them.
+  for (const f of ["quoteSentAt", "hiredOutAt", "returnedAt", "invoicedAt"]) if (!j[f]) delete next[f];
+  Object.assign(j, next);
+  save();
+  render();
+  toast(`<b>${esc(j.title)}</b> marked as finished.${j.invoiceSentAt ? "" : " Invoice " + esc(j.invoiceNo) + " is ready to send."}`);
+}
+function didntGoAhead(id) {
+  const j = db.jobs.find((x) => x.id === id);
+  if (!j) return;
+  if (j.invoiceNo && !confirm(`${j.title} has invoice ${j.invoiceNo}${j.invoiceSentAt ? ", which has been sent" : ""}. HQ will stop chasing it. The invoice and any payments stay on the job.\n\nMark as didn't go ahead?`)) return;
+  if (stageOf(j) === "booked") Object.assign(j, { stage: "quote", booking: "Draft" }); // frees the kit
+  j.lostAt = new Date().toISOString();
+  save();
+  render();
+  toast(`<b>${esc(j.title)}</b> marked as didn't go ahead. It's kept under All jobs.`);
+}
+function reopenJob(id) {
+  const j = db.jobs.find((x) => x.id === id);
+  if (!j) return;
+  delete j.lostAt;
+  save();
+  render();
+}
 // When each step happened, recorded on the job.
 const STAGE_STAMP = { quote: "quoteSentAt", booked: "acceptedAt", out: "hiredOutAt", returned: "returnedAt", invoiced: "invoicedAt" };
 // What moving a job to a stage means, wherever it happens (next-step buttons, pipeline arrows, the job
@@ -34,6 +74,7 @@ function stagedJob(j, to) {
   const from = stageOf(j);
   if (to === "returned" && j.invoiceSentAt) to = "invoiced";
   const next = { ...j, stage: to, booking: STAGE_BOOKING[to] };
+  delete next.lostAt;
   const now = new Date().toISOString();
   if (STAGES.indexOf(to) > STAGES.indexOf(from))
     for (const s of STAGES.slice(STAGES.indexOf(from) + 1, STAGES.indexOf(to) + 1)) if (STAGE_STAMP[s] && !next[STAGE_STAMP[s]]) next[STAGE_STAMP[s]] = now;
@@ -41,7 +82,7 @@ function stagedJob(j, to) {
     next.acceptedBy ||= "Marked by " + (me.email || "HD Events");
     next.acceptedVia ||= "manual";
     if (!next.invoiceNo) {
-      next.invoiceNo = nextInvoiceNo(db.jobs);
+      next.invoiceNo = nextInvoiceNo(db.jobs, numbersGiven);
       next.invoiceDate = todayKey();
     }
     delete next.needsBooking;
@@ -60,6 +101,7 @@ function moveTo(id, to) {
     if (short.length) setTimeout(() => toast(`<b>${esc(j.title)}</b> booked with a shortage: ${short.map((x) => `${x.short} × ${esc(x.name)}`).join(", ")}. Source ${short.length > 1 ? "them" : "it"} elsewhere; it shows on the job until sorted.`), 50);
   }
   Object.assign(j, next);
+  delete j.lostAt;
   save();
   render();
   return true;
@@ -94,6 +136,8 @@ function nextActions(j) {
   const b = (label, fn, cls = "") => `<button class="btn small ${cls}" onclick="${fn}">${label}</button>`;
   const owner = me.owner,
     canMoney = me.money;
+  if (j.lostAt) return b("Reopen job", `reopenJob(${j.id})`, "secondary");
+  if (datesPassed(j)) return pastActions(j);
   if (st === "quote" && j.acceptedAt)
     return b("Client accepted: book it", `acceptJob(${j.id})`) + (owner && !j.invoiceSentAt ? b(j.invoiceNo ? "Send invoice " + esc(j.invoiceNo) : "Send invoice", `sendToClient(${j.id},'invoice')`, "secondary") : "") + `<span class="hint" style="margin:0">${esc(j.needsBooking || "")}</span>`;
   return (
@@ -140,8 +184,8 @@ function sendToClient(id, kind, why = "") {
   if (kind === "quote" && j.acceptedAt && j.invoiceNo) kind = "invoice";
   if (!driveInfo && !driveLoading) loadDrive().then(() => $("sendDialog") && sendToClient(id, kind, why)); // to offer "Send now" through Gmail
   if (kind === "invoice" && !j.invoiceNo) {
-    if (!j.acceptedAt && ["enquiry", "quote"].includes(stageOf(j)) && !confirm(`${j.title} hasn't been accepted yet. Normally the invoice is created when the quote is accepted.\n\nCreate invoice ${nextInvoiceNo(db.jobs)} now anyway?`)) return;
-    j.invoiceNo = nextInvoiceNo(db.jobs);
+    if (!j.acceptedAt && ["enquiry", "quote"].includes(stageOf(j)) && !confirm(`${j.title} hasn't been accepted yet. Normally the invoice is created when the quote is accepted.\n\nCreate invoice ${nextInvoiceNo(db.jobs, numbersGiven)} now anyway?`)) return;
+    j.invoiceNo = nextInvoiceNo(db.jobs, numbersGiven);
     j.invoiceDate = todayKey();
     save();
   }
@@ -155,7 +199,7 @@ function sendToClient(id, kind, why = "") {
     kind === "quote"
       ? `Hello${c.name ? " " + c.name.split(" ")[0] : ""},\n\nThank you for your enquiry. Your quotation for ${j.title}${j.start ? " (" + fmtRange(j) + ")" : ""} is ready: ${total}.\n\nYou can view it, save it as a PDF and accept it online here:\n${link}\n\nAny questions, just reply to this email.\n\nKind regards,\n${co}`
       : `Hello${c.name ? " " + c.name.split(" ")[0] : ""},\n\nThank you for booking with us. Your invoice ${j.invoiceNo} for ${j.title} (${total}) is here, with payment details:\n${link}\n\nPlease use ${j.invoiceNo} as the payment reference.\n\nKind regards,\n${co}`;
-  if (kind === "reminder") ({ subject, body } = reminderText(j, why || (j.invoiceNo && j.acceptedAt ? "overdue" : "unopened"), link, c, co));
+  if (kind === "reminder") ({ subject, body } = reminderText(j, why || (j.invoiceNo && (j.acceptedAt || j.invoiceSentAt) ? "overdue" : "unopened"), link, c, co));
   const viaGmail = driveInfo?.gmailSend;
   $("sendDialog")?.remove();
   const root = document.createElement("div");
@@ -170,7 +214,7 @@ function sendToClient(id, kind, why = "") {
       <label class="wide"><span class="muted">Message</span><textarea class="field" id="sendBody" rows="11">${esc(body)}</textarea></label>
     </div>
     ${viaGmail ? `<p class="hint">Sends from <b>${esc(driveInfo.account)}</b> through Gmail; it appears in your Sent folder and the client's replies show on this job.</p>` : me.owner && driveInfo?.connected ? `<p class="hint">To send straight from HQ, reconnect Google under Branding and allow Gmail.</p>` : ""}
-    <p class="hint">The link opens a page with the ${kind === "quote" || (kind === "reminder" && !(j.acceptedAt && j.invoiceNo)) ? "quote, which the client can save as a PDF and accept online. When they accept, the job is booked, the invoice is created and the picking list is ready, automatically." : "invoice and your bank details. The client can save it as a PDF."}</p>
+    <p class="hint">The link opens a page with the ${kind === "quote" || (kind === "reminder" && !((j.acceptedAt || j.invoiceSentAt) && j.invoiceNo)) ? "quote, which the client can save as a PDF and accept online. When they accept, the job is booked, the invoice is created and the picking list is ready, automatically." : "invoice and your bank details. The client can save it as a PDF."}</p>
     <div class="toolbar">
       ${viaGmail ? `<button class="btn" id="sendGmailBtn" onclick="sendViaGmailApi(${id},'${kind}')">Send now</button>` : ""}
       <button class="btn ${viaGmail ? "secondary" : ""}" onclick="sendVia('gmail',${id},'${kind}')">Open in Gmail</button>

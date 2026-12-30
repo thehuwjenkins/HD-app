@@ -3,22 +3,31 @@
 
 // ---------- Timeline ----------
 function jobTimeline(j) {
-  const st = stageOf(j);
-  const at = STAGES.indexOf(st);
+  if (j.invoiceOnly) return paymentLine(j);
+  const at = Math.min(STAGES.indexOf(stageOf(j)), 4); // an invoiced job's kit is back: money has its own line
   const day = (iso) => (iso ? fmtDay(String(iso).slice(0, 10), { day: "numeric", month: "short" }) : "");
   const steps = [
     { label: "Enquiry", done: true },
-    { label: "Quote sent", done: !!j.quoteSentAt || at >= 1, when: j.quoteSentAt },
-    { label: "Booked", done: !!j.acceptedAt || at >= 2, when: j.acceptedAt },
-    { label: "Out", done: at >= 3 },
-    { label: "Back", done: at >= 4 },
-    { label: "Invoiced", done: !!j.invoiceSentAt || at >= 5, when: j.invoiceSentAt },
-    { label: "Paid", done: !!j.paidAt, when: j.paidAt },
+    { label: "Quote sent", done: at >= 1, when: j.quoteSentAt },
+    { label: "Booked", done: at >= 2, when: j.acceptedAt },
+    { label: "Out", done: at >= 3, when: j.hiredOutAt },
+    { label: "Back", done: at >= 4, when: j.returnedAt },
   ];
-  const last = steps.reduce((n, s, i) => (s.done ? i : n), 0);
   return `<ol class="job-timeline" aria-label="Job progress">${steps
-    .map((s, i) => `<li class="${s.done ? "done" : ""}${i === last ? " now" : ""}"><span class="dot"></span><span class="lbl">${s.label}</span>${s.done && s.when ? `<span class="when">${esc(day(s.when))}</span>` : ""}</li>`)
-    .join("")}</ol>`;
+    .map((s, i) => `<li class="${s.done ? "done" : ""}${i === at ? " now" : ""}"><span class="dot"></span><span class="lbl">${s.label}</span>${s.done && s.when ? `<span class="when">${esc(day(s.when))}</span>` : ""}</li>`)
+    .join("")}</ol>${paymentLine(j)}`;
+}
+// Where the money stands, kept apart from where the kit is.
+function paymentLine(j) {
+  const d = (s) => esc(fmtDay(String(s).slice(0, 10), { day: "numeric", month: "short" }));
+  let cls = "", text = "Not invoiced yet";
+  if (me.money && j.invoiceNo) {
+    const ps = payStatus(j), n = ps.nextDue, today = todayKey();
+    const what = n && { full: "", deposit: "Deposit ", balance: "Balance " }[n.kind] + money(n.amount) + " " + (n.kind === "deposit" || ps.dueNow ? "due now" : n.date < today ? "overdue since " + d(n.date) : "due by " + d(n.date));
+    cls = ps.fully ? "success" : !j.invoiceSentAt || (n && n.date < today) ? "warning" : "";
+    text = `${esc(j.invoiceNo)} · ${j.invoiceSentAt ? "sent " + d(j.invoiceSentAt) : "not sent"} · ${n ? what : esc(ps.status)}`;
+  } else if (j.invoiceNo) text = `${esc(j.invoiceNo)} · ${j.paidAt ? "paid" : j.invoiceSentAt ? "sent" : "not sent"}`;
+  return `<div class="pay-line"><span class="muted">Payment</span> <span class="tag ${cls}">${text}</span></div>`;
 }
 
 // ---------- Actions menu ----------
@@ -82,17 +91,61 @@ async function loadJobEmail(id, force = false) {
     // A reply carries on the conversation that was written in last.
     const last = (d) => (d.messages || []).at(-1)?.at || "";
     const newest = all.reduce((a, b) => (last(b) > last(a) ? b : a));
-    jobEmailCache[id] = { ...all[0], messages, reply: newest.reply, replyJob: newest.jobId, at: Date.now() };
+    jobEmailCache[id] = { ...all[0], messages, reply: newest.reply, replyJob: newest.jobId, at: Date.now(), others: jobEmailCache[id]?.others };
   } catch (e) {
     jobEmailCache[id] = { error: e.message, messages: [], at: Date.now() };
   }
   jobEmailLoading = null;
+  if ($("jpMailCount") && openJobId === id) $("jpMailCount").textContent = jobEmailLabel(id);
   const el = $("jobEmail");
   if (el && openJobId === id) {
     el.innerHTML = jobEmailHtml(id, jobEmailCache[id]);
     const list = el.querySelector(".mail-thread");
     if (list) list.scrollTop = list.scrollHeight;
   }
+}
+// The number on the Emails button is the number of emails listed below it.
+function jobEmailLabel(id) {
+  const n = jobEmailCache[id]?.messages?.length;
+  return "Emails" + (n ? ` (${n})` : "");
+}
+// The client's other conversations, looked up only when asked for.
+async function loadOtherEmails(id) {
+  const el = $("otherEmails");
+  if (!el) return;
+  el.innerHTML = '<p class="muted">Looking in Gmail…</p>';
+  let others;
+  try {
+    const r = await fetch("/api/mail/other?id=" + encodeURIComponent(id));
+    if (!r.ok) throw Error(await r.text());
+    others = (await r.json()).threads;
+  } catch (e) {
+    others = { error: e.message };
+  }
+  jobEmailCache[id] = { ...(jobEmailCache[id] || { messages: [] }), others };
+  if ($("otherEmails") && openJobId === id) $("otherEmails").innerHTML = otherEmailsHtml(id);
+}
+function otherEmailsHtml(id) {
+  const list = jobEmailCache[id]?.others;
+  if (!list) return `<button type="button" class="btn small secondary" onclick="loadOtherEmails(${id})">Other emails with this client</button>`;
+  if (list.error) return `<p class="danger">Could not look up emails: ${esc(list.error)}</p>`;
+  return `<h3>Other emails with this client</h3><p class="hint">These aren't counted on this job.</p>${list
+    .map((t) => `<div class="line"><div><b>${esc(t.subject)}</b><div class="muted">${esc(mailName(t.from).name)} · ${esc(hqWhen(t.at))} · ${t.count} email${t.count === 1 ? "" : "s"}${t.jobId ? " · on " + esc(t.jobTitle) : t.deletedJob ? " · from a deleted job" : ""}</div><div class="muted">${esc(t.snippet)}</div></div><div class="toolbar">${t.jobId ? `<button type="button" class="btn small secondary" onclick="openJob(${t.jobId},'emails')">Open that job</button>` : me.owner ? `<button type="button" class="btn small secondary" onclick="attachEmail(this,${id},'${esc(t.id)}')">Move to this job</button>` : ""}<a class="btn small ghost" href="https://mail.google.com/mail/u/0/#all/${esc(t.id)}" target="_blank" rel="noopener">Open in Gmail</a></div></div>`)
+    .join("") || '<p class="empty">No other emails with this client in the last year.</p>'}`;
+}
+async function attachEmail(btn, id, threadId) {
+  btn.disabled = true;
+  try {
+    const r = await fetch("/api/mail/attach", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ jobId: id, threadId }) });
+    if (!r.ok) throw Error(await r.text());
+  } catch (e) {
+    btn.disabled = false;
+    return alert("Not moved: " + e.message);
+  }
+  if (jobEmailCache[id]?.others) jobEmailCache[id].others = jobEmailCache[id].others.filter((t) => t.id !== threadId);
+  toast("Conversation moved to this job");
+  await loadJobEmail(id, true);
+  if (typeof loadActivity === "function") loadActivity(true);
 }
 const mailName = (s) => {
   const m = String(s || "").match(/^\s*"?([^"<]*?)"?\s*<([^>]+)>/);
@@ -124,7 +177,7 @@ function jobEmailHtml(id, d) {
   const reply = me.owner && d.reply
     ? `<div class="mail-reply" oninput="keepJobReply(${id})"><h3>Reply</h3><div class="mail-reply-row"><label><span class="muted">To</span><input class="field" id="jmTo" value="${esc(draft.to ?? (d.reply.to || j.email || ""))}"></label><label><span class="muted">Subject</span><input class="field" id="jmSubject" value="${esc(draft.subject ?? (d.reply.subject || "Re: " + (j.title || "")))}"></label></div><textarea class="field" id="jmBody" rows="5" placeholder="Write your reply…">${esc(draft.body || "")}</textarea><div class="toolbar" style="margin:8px 0 0"><button type="button" class="btn" id="jmSend" onclick="sendJobReply(${id})">Send reply</button><span class="hint" style="margin:0">Sends from ${esc((db.company || {}).sendFrom || d.account || "your Google account")} in the same email thread, so the client sees one conversation.</span></div></div>`
     : "";
-  return `<div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Emails</h3>${tools}</div>${note}${(d.messages || []).length ? `<div class="mail-thread">${msgs}</div>` : d.error ? "" : empty}${reply}`;
+  return `<div class="line" style="border:0;padding-top:0"><h3 style="margin:0">Emails</h3>${tools}</div>${note}${(d.messages || []).length ? `<div class="mail-thread">${msgs}</div>` : d.error ? "" : empty}${reply}${j.clientId && (d.live || d.others) ? `<div id="otherEmails" class="other-emails">${otherEmailsHtml(id)}</div>` : ""}`;
 }
 async function refreshJobEmail(btn, id) {
   btn.disabled = true;

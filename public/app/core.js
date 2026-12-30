@@ -68,13 +68,16 @@ const data = (e) => Object.fromEntries(new FormData(e.target));
 function go(name) {
   // My Workday sits on the Overview for anyone who can see the Overview.
   if (name === "My Workday" && canSee("Overview") && (me.owner || hasSection("jobs"))) return goWorkday();
+  const moved = tab !== name;
   tab = name;
   render();
+  if (moved) window.scrollTo(0, 0);
 }
-// The menu: Jobs always goes to the list, not the job last opened.
+// The menu: Jobs always goes to the list, not the job last opened. Every section opens at the top.
 function navTo(name) {
   if (name === "Jobs" && !jobEditorOpen) openJobId = null;
   go(name);
+  if (name !== "My Workday") window.scrollTo(0, 0);
 }
 function goWorkday() {
   tab = "Overview";
@@ -148,7 +151,10 @@ function restorePlace() {
 }
 // Coloured label for a job's pipeline stage.
 function stageTag(job) {
-  const st = stageOf(job);
+  // Progress only: an invoiced job's kit is back, and its invoice shows on the payment line.
+  if (job.invoiceOnly) return '<span class="stage" data-stage="invoiced">Invoice only</span>';
+  if (job.lostAt) return '<span class="stage" data-stage="enquiry">Didn\u2019t go ahead</span>';
+  const st = stageOf(job) === "invoiced" ? "returned" : stageOf(job);
   return `<span class="stage" data-stage="${st}">${STAGE_LABELS[st]}</span>`;
 }
 const cats = ["Audio", "Visual", "Lighting", "Backline", "Stage & Rigging", "Power Distribution", "Transport", "Install", "Labour / Crew"];
