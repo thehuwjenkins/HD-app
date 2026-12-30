@@ -74,7 +74,7 @@ ${p.noindex ? '' : `<link rel="canonical" href="${full(p.slug)}">\n`}${c.searchC
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header>
-  <a href="${u()}" class="logo"><img src="${asset('logo-light.svg')}" alt="${esc(c.name)}" width="250" height="78"></a>
+  <a href="${u()}" class="logo"><img src="${asset('logo-light.svg')}" alt="${esc(c.name)}" width="297" height="100"></a>
   <nav aria-label="Main">${nav.map(n => `<a href="${u(n.slug)}"${n === p ? ' aria-current="page"' : ''}>${n.nav}</a>`).join('')}</nav>
   <a class="btn small" href="${u('', 'build')}">Order</a>
 </header>
@@ -83,8 +83,8 @@ ${main}
 </main>
 <footer>
   <div class="cols">
-    <div><img src="${asset('logo-light.svg')}" alt="${esc(c.name)}" width="220" height="69" loading="lazy"><p>Digital lecterns, designed and built in the UK by <a href="https://www.hd-events.co.uk/">HD Events</a>.${c.legal ? `<br>${esc(c.legal)}` : ''}</p></div>
-    ${[['Buy', [['', 'Build and order'], 'digital-lectern-prices', 'lecterns-for-av-companies', 'lecterns-for-venues']], ['Hire', ['digital-lectern-hire', 'digital-lectern-hire-london', 'digital-lectern-hire-south-wales']], ['Learn', ['digital-lectern-guide', 'led-lectern-digital-podium', 'brangwyn-hall-lecterns']], ['Company', ['about', 'contact', 'privacy']]]
+    <div><img src="${asset('logo-light.svg')}" alt="${esc(c.name)}" width="297" height="100" loading="lazy"><p>Digital lecterns and custom screen builds, made in the UK by <a href="https://www.hd-events.co.uk/">HD Events</a>.${c.legal ? `<br>${esc(c.legal)}` : ''}</p></div>
+    ${[['Buy', [['', 'Build and order'], 'digital-lectern-prices', 'custom-digital-builds', 'lecterns-for-av-companies', 'lecterns-for-venues']], ['Hire', ['digital-lectern-hire', 'digital-lectern-hire-london', 'digital-lectern-hire-south-wales']], ['Learn', ['digital-lectern-guide', 'led-lectern-digital-podium', 'brangwyn-hall-lecterns']], ['Company', ['about', 'contact', 'privacy']]]
       .map(([t, l]) => `<nav aria-label="${t}"><h2>${t}</h2>${l.map(s => Array.isArray(s) ? `<a href="${u('', 'build')}">${s[1]}</a>` : `<a href="${u(s)}">${pages.find(x => x.slug === s).h1}</a>`).join('')}</nav>`).join('')}
   </div>
   <p class="fine"><a href="mailto:${c.email}">${c.email}</a> <a href="tel:${c.phoneLink}">${c.phone}</a>${c.analytics ? ' <button id="cookieSettings" type="button">Cookie settings</button>' : ''}</p>
@@ -94,17 +94,18 @@ ${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug =
 </html>
 `;
 
+const CTA = {hire: ['hire-form', 'Request a hire', 'Got a date in mind?', 'Check your date'], custom: ['custom-form', 'Tell us your idea', 'Got something in mind?', 'Send us your idea'], buy: ['build', 'Build and price yours', 'Ready to price yours?', 'Choose your options']};
 const inner = p => `<section class="phead${p.photo ? ' has' : ''}">
   <img class="wave" src="${asset('wave.svg')}" alt="" width="1200" height="300">
   <div class="copy">
     ${p.noindex ? '' : `<p class="crumbs"><a href="${u()}">Home</a>${p.parent ? ` / <a href="${u(p.parent)}">${pages.find(x => x.slug === p.parent).h1}</a>` : ''}</p>`}
     <h1>${p.h1}</h1><p>${p.lead}</p>
-    ${p.cta ? `<div class="acts"><a class="btn" href="${u('', p.cta === 'hire' ? 'hire-form' : 'build')}">${p.cta === 'hire' ? 'Request a hire' : 'Build and price yours'}</a></div>` : ''}
+    ${p.cta ? `<div class="acts"><a class="btn" href="${u('', CTA[p.cta][0])}">${CTA[p.cta][1]}</a></div>` : ''}
   </div>${p.photo ? `\n  <img class="shot" src="${asset(p.photo[0])}" width="${p.photo[1]}" height="${p.photo[2]}" fetchpriority="high" alt="${esc(p.photo[3])}">` : ''}
 </section>
 ${p.body ? `<section class="pale"><div class="text">${p.body}</div></section>` : ''}
 ${faqSection(p.faq || [])}
-${p.cta ? `<section class="end"><h2>${p.cta === 'hire' ? 'Got a date in mind?' : 'Ready to price yours?'}</h2><a class="btn" href="${u('', p.cta === 'hire' ? 'hire-form' : 'build')}">${p.cta === 'hire' ? 'Check your date' : 'Choose your options'}</a></section>` : ''}`;
+${p.cta ? `<section class="end"><h2>${CTA[p.cta][2]}</h2><a class="btn" href="${u('', CTA[p.cta][0])}">${CTA[p.cta][3]}</a></section>` : ''}`;
 
 rmSync(out, {recursive: true, force: true});
 mkdirSync(out, {recursive: true});

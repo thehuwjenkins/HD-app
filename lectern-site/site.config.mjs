@@ -1,7 +1,7 @@
 // Everything that changes when the name is chosen or the site goes live. Then run: node build.mjs
 export default {
-  name: 'HD Lecterns',                          // working name
-  domain: 'https://www.hdlecterns.co.uk',       // not registered yet
+  name: 'HD Digital Builds',
+  domain: 'https://www.digitallecterns.co.uk',  // free on 30 December 2026, not registered yet
   live: false,                                  // false: search engines are told to stay away
   orders: '',                                   // live: 'https://hq.hd-events.co.uk/q/enquiry'. Empty: preview, nothing is sent
   analytics: '',                                // Google Analytics ID (G-...). Empty: no analytics and no cookie banner

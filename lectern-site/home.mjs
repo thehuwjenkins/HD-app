@@ -33,13 +33,14 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
   </div>
 </section>
 
-<section class="build" id="build"><span id="hire-form"></span>
+<section class="build" id="build"><span id="hire-form"></span><span id="custom-form"></span>
   <div class="head"><h2>Build and order yours</h2><p>Start with the standard lectern and tick what you need. You don't pay anything now: we confirm the final price, delivery cost and build date before you commit.</p></div>
   <form id="order" novalidate data-base="${c.base}" data-hire="${c.hire}">
     <div class="fields">
       <fieldset class="mode"><legend>What do you need?</legend>
         <label><input type="radio" name="mode" id="modeBuy" value="buy" checked><span><b>Buy</b>Built to order for you</span></label>
         <label><input type="radio" name="mode" id="modeHire" value="hire"><span><b>Hire</b>For a single event</span></label>
+        <label><input type="radio" name="mode" id="modeCustom" value="custom"><span><b>Something else</b>A custom build</span></label>
       </fieldset>
 
       <div id="buyOptions">
@@ -49,8 +50,10 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
       </div>
       <p id="hireNote" class="std" hidden>Hire is from ${gbp(c.hire)} per lectern per day, plus delivery. Tell us in the notes if you need microphones or a speaker screen.</p>
 
+      <p id="customNote" class="std" hidden>Comfort monitors, screens in cabinets, control boxes: describe what you need and we'll come back with questions or a price.</p>
+
       <fieldset class="details"><legend>Your details</legend>
-        <p><label for="qty">How many lecterns</label><input id="qty" type="number" inputmode="numeric" min="1" max="50" value="1" required></p>
+        <p><label for="qty" id="qtyLabel">How many lecterns</label><input id="qty" type="number" inputmode="numeric" min="1" max="50" value="1" required></p>
         <p id="daysWrap" hidden><label for="days">How many days</label><input id="days" type="number" inputmode="numeric" min="1" max="60" value="1"></p>
         <p><label for="name">Your name</label><input id="name" autocomplete="name" maxlength="80" required></p>
         <p><label for="company">Company or venue</label><input id="company" autocomplete="organization" maxlength="120"></p>
@@ -58,7 +61,7 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
         <p><label for="phone">Phone</label><input id="phone" type="tel" autocomplete="tel" maxlength="30"></p>
         <p><label for="place">Delivery town and postcode</label><input id="place" maxlength="160" required></p>
         <p><label for="date" id="dateLabel">Date needed, if you have one</label><input id="date" type="date"></p>
-        <p class="wide"><label for="notes">Anything else</label><textarea id="notes" rows="4" maxlength="1500"></textarea></p>
+        <p class="wide"><label for="notes" id="notesLabel">Anything else</label><textarea id="notes" rows="4" maxlength="1500"></textarea></p>
         <p class="trap" aria-hidden="true"><label for="website">Leave this empty</label><input id="website" tabindex="-1" autocomplete="off"></p>
       </fieldset>
     </div>
@@ -94,6 +97,8 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
     <p><a href="${u('brangwyn-hall-lecterns')}">Read the full story</a></p>
   </div>
 </section>
+
+<section class="more"><div><h2>Need something other than a lectern?</h2><p>We also take on comfort monitors and custom digital boxes, built around the screen and connections you need.</p></div><a class="btn" href="${u('custom-digital-builds')}">Custom builds</a></section>
 
 <section class="hire pale" id="hire">
   <div class="copy">

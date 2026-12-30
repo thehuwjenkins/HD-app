@@ -1,6 +1,6 @@
 # Digital lectern website
 
-Standalone shop site for digital lecterns. "HD Lecterns" is a working name; 30 options with logos are in `brand/`.
+Standalone shop site for digital lecterns. Trades as HD Digital Builds. The logo in use is `brand/hd-digital-builds-tiles`; the other logo options are kept in `brand/`.
 
 - `site.config.mjs`: name, domain, contact details, prices, live switch
 - `options.mjs`: order options and prices (feeds the form, price page and totals)
@@ -15,10 +15,10 @@ Orders go to HQ's public enquiry form (`/q/enquiry`) and arrive as an Enquiry-st
 One page per search topic, titles and descriptions, canonical links, sitemap, robots.txt, llms.txt, share image, and structured data (Organization, Product, Service, Article, FAQ, breadcrumbs).
 
 ## Changing the name
-Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-light.svg` over `src/assets/logo-light.svg`, and redraw `favicon.svg` and `apple-touch-icon.png` (they say "HD"). The photos carry no brand name.
+Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-light.svg` over `src/assets/logo-light.svg`, and redraw `favicon.svg` and `apple-touch-icon.png` (they carry the HD tiles). The photos carry no brand name.
 
 ## Going live
-1. Register the domain and add it to Cloudflare. Pick www or non-www and redirect the other to it.
+1. Register digitallecterns.co.uk (the main address) and add it to Cloudflare. Redirect any other domains, such as hd-digital.co.uk, to it. Pick www or non-www and redirect the other to it.
 2. Set `SHOP_ORIGINS` in HQ's `wrangler.toml` `[vars]` to the site's address (comma-separated if more than one) and deploy HQ.
 3. In `site.config.mjs` set `orders`, `legal` (a sole trader using a business name must show their own name and address) and `live: true`.
 4. `node build.mjs && npx wrangler deploy`, attach the domain, and send one test order.

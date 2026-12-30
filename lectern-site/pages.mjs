@@ -99,6 +99,23 @@ export default ({c, u, gbp, img, priceTable}) => [
     ['Can we specify our own build?', 'Yes. Tell us what you need in the notes and we will quote for it.']]
 },
 {
+  slug: 'custom-digital-builds', nav: 'Custom builds', type: 'article',
+  title: 'Custom digital builds: comfort monitors and screen boxes',
+  desc: 'Comfort monitors, screens in cabinets and custom digital boxes for AV companies, venues and events. Tell us what you need and we will price it.',
+  h1: 'Custom digital builds',
+  lead: "If it needs a screen, a cabinet and tidy connections, we can look at building it. Tell us the job it has to do and we'll tell you whether we can make it, and for how much.",
+  cta: 'custom', photo: ['lectern-top-monitor.webp', 738, 922, 'Comfort monitor built into the top of a digital lectern'],
+  body: `<h2>Things we can price for you</h2>
+<ul><li><b>Comfort monitors.</b> A screen for the speaker or performer, in a cabinet that suits your stage.</li><li><b>Screens in cabinets.</b> A display built into a plinth, counter or stand for branding or information.</li><li><b>Connection and control boxes.</b> Your video, audio and power connectors on one tidy panel.</li><li><b>Changes to a lectern.</b> A different finish, layout or set of connections from our standard build.</li></ul>
+<h2>What we need to know</h2>
+<ul><li>What it's for and where it will be used</li><li>Rough size, and the screen size if you know it</li><li>What plugs into it</li><li>Whether it stays put or travels</li><li>Any date you're working to</li></ul>
+<p>A rough sketch is fine. Describe it on the form and we'll ask for pictures when we reply.</p>
+<h2>Custom work we've done</h2>
+<p>The <a href="${u('brangwyn-hall-lecterns')}">Brangwyn Hall lecterns</a> were built to the hall's own list: two screens in each, microphone wiring, branded cases and custom wheel boards. When they needed somewhere for a laptop, we added a shelf.</p>`,
+  faq: [['How much does a custom build cost?', 'It depends on the size, the screen and the connections. We price each one from your description before any work starts.'],
+    ['Can I order just one?', 'Yes. Send us the details and we will quote for a single unit or several.']]
+},
+{
   slug: 'lecterns-for-venues', type: 'article',
   title: 'Digital lecterns for conference venues, hotels and universities',
   desc: 'Digital lecterns for conference centres, hotels, universities, council chambers and places of worship. Built to order in the UK, delivered and installed.',
@@ -164,9 +181,9 @@ ${img('lectern-top-monitor.webp', 738, 922, 'Comfort monitor and pull-out laptop
 },
 {
   slug: 'about', type: 'plain', title: `About ${c.name}`,
-  desc: `${c.name} designs and builds digital lecterns in the UK for AV companies, venues and events.`,
+  desc: `${c.name} designs and builds digital lecterns and custom screen products in the UK for AV companies, venues and events.`,
   h1: `About ${c.name}`,
-  lead: `${c.name} is the lectern business of HD Events, an AV company based in South Wales that works across the UK.`,
+  lead: `${c.name} is the workshop side of HD Events, an AV company based in South Wales that works across the UK. Digital lecterns are our main product, and we take on custom builds too.`,
   cta: 'buy', photo: ['lectern-in-use.webp', 900, 1125, 'Speaker using one of our lecterns'],
   body: `<h2>Why we build lecterns</h2><p>We work on conferences, awards nights and live shows, so we know what a lectern goes through: quick changeovers, tight stages, and a different logo every time. We build ours to cope with that.</p>
 <h2>Who we build for</h2><p>AV and events companies, conference venues, hotels, universities, councils and places of worship. Every lectern is built to order in the UK.</p>`,

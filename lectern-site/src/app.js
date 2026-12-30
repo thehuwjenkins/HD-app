@@ -39,22 +39,29 @@ const form = $('order');
 const BASE = Number(form.dataset.base), HIRE = Number(form.dataset.hire);
 const whole = (id, max) => Math.min(max, Math.max(1, Math.floor(Number($(id).value)) || 1));
 const order = () => {
-  const hire = $('modeHire').checked, qty = whole('qty', 50), days = whole('days', 60);
+  const hire = $('modeHire').checked, custom = $('modeCustom').checked, qty = whole('qty', 50), days = whole('days', 60);
   if (hire) return {hire, qty, days, quote: 0, lines: [[`Lectern hire, ${days} day${days > 1 ? 's' : ''}`, gbp(HIRE * days)]], total: HIRE * days * qty};
+  if (custom) return {custom, qty, quote: 0, lines: [['Custom build', "We'll quote"]]};
   const picked = [...form.querySelectorAll('.opts input:checked')];
   const each = picked.reduce((sum, i) => sum + Number(i.dataset.price || 0), BASE);
   return {hire, qty, quote: picked.filter(i => !i.dataset.price).length, total: each * qty,
     lines: [['Standard lectern', gbp(BASE)], ...picked.map(i => [i.dataset.name, i.dataset.price ? gbp(Number(i.dataset.price)) : "We'll quote"])]};
 };
 const row = (a, b) => { const li = document.createElement('li'); for (const t of [a, b]) { const s = document.createElement('span'); s.textContent = t; li.append(s); } return li; };
+const sendLabel = o => o.custom ? 'Send idea' : o.hire ? 'Send hire request' : 'Send order';
+const totalText = o => o.custom ? "We'll quote" : (o.hire || o.quote ? 'From ' : '') + gbp(o.total);
 const update = () => {
   const o = order();
-  $('buyOptions').hidden = o.hire; $('hireNote').hidden = !o.hire; $('daysWrap').hidden = !o.hire;
+  $('buyOptions').hidden = o.hire || o.custom; $('customNote').hidden = !o.custom; $('hireNote').hidden = !o.hire; $('daysWrap').hidden = !o.hire;
   $('dateLabel').textContent = o.hire ? 'Event date' : 'Date needed, if you have one';
-  $('date').required = o.hire;
+  $('date').required = !!o.hire;
+  $('qtyLabel').textContent = o.custom ? 'How many' : 'How many lecterns';
+  $('notesLabel').textContent = o.custom ? 'What do you need built?' : 'Anything else';
+  $('notes').required = !!o.custom;
+  $('send').textContent = sendLabel(o);
   $('lines').replaceChildren(...o.lines.map(l => row(...l)), ...(o.qty > 1 ? [row('Quantity', '× ' + o.qty)] : []));
-  $('total').textContent = (o.hire || o.quote ? 'From ' : '') + gbp(o.total);
-  $('extra').textContent = 'Ex VAT. Delivery is quoted separately' + (o.quote ? `, and so ${o.quote > 1 ? `are ${o.quote} options` : 'is 1 option'}.` : '.');
+  $('total').textContent = totalText(o);
+  $('extra').textContent = o.custom ? 'We price custom builds from your description.' : 'Ex VAT. Delivery is quoted separately' + (o.quote ? `, and so ${o.quote > 1 ? `are ${o.quote} options` : 'is 1 option'}.` : '.');
 };
 form.addEventListener('input', e => {
   if (e.target.matches('[data-screen]:checked')) form.querySelectorAll('[data-screen]').forEach(i => { if (i !== e.target) i.checked = false; });
@@ -66,13 +73,14 @@ document.querySelectorAll('[data-hire-link]').forEach(a => a.addEventListener('c
 update();
 // Other pages link to #hire-form to open the form on the hire option.
 if (location.hash === '#hire-form') toHire();
+if (location.hash === '#custom-form') { $('modeCustom').checked = true; update(); }
 
 const val = id => $(id).value.trim();
 const describe = o => [
-  o.hire ? 'HIRE REQUEST' : 'ORDER TO BUY',
+  o.custom ? 'CUSTOM BUILD ENQUIRY' : o.hire ? 'HIRE REQUEST' : 'ORDER TO BUY',
   ...o.lines.map(l => '- ' + l.join(': ')),
   'Quantity: ' + o.qty,
-  `Estimated total: ${o.hire || o.quote ? 'from ' : ''}${gbp(o.total)} ex VAT, plus delivery${o.quote ? ' and options to quote' : ''}`,
+  !o.custom && `Estimated total: ${o.hire || o.quote ? 'from ' : ''}${gbp(o.total)} ex VAT, plus delivery${o.quote ? ' and options to quote' : ''}`,
   val('notes') && '\nNotes: ' + val('notes')
 ].filter(Boolean).join('\n');
 
@@ -86,8 +94,8 @@ const finish = (title, text, spec, mail) => {
 
 form.addEventListener('submit', async e => {
   e.preventDefault();
-  const bad = [...form.querySelectorAll('.details input')].filter(i => !i.closest('[hidden]') && !(i.checkValidity() && (!i.required || i.value.trim())));
-  form.querySelectorAll('.details input').forEach(i => i.toggleAttribute('aria-invalid', false));
+  const bad = [...form.querySelectorAll('.details input, .details textarea')].filter(i => !i.closest('[hidden]') && !(i.checkValidity() && (!i.required || i.value.trim())));
+  form.querySelectorAll('.details input, .details textarea').forEach(i => i.toggleAttribute('aria-invalid', false));
   if (bad.length) {
     bad.forEach(i => i.setAttribute('aria-invalid', 'true'));
     $('msg').textContent = 'Please check: ' + bad.map(i => i.labels[0].textContent.toLowerCase()).join(', ') + '.';
@@ -96,7 +104,7 @@ form.addEventListener('submit', async e => {
   }
   $('msg').textContent = '';
   const o = order(), spec = describe(o);
-  const mail = `mailto:${SHOP.email}?subject=${encodeURIComponent(o.hire ? 'Lectern hire request' : 'Lectern order')}&body=${encodeURIComponent([spec, '', val('name'), val('company'), val('phone'), val('place'), val('date')].join('\n'))}`;
+  const mail = `mailto:${SHOP.email}?subject=${encodeURIComponent(o.custom ? 'Custom build enquiry' : o.hire ? 'Lectern hire request' : 'Lectern order')}&body=${encodeURIComponent([spec, '', val('name'), val('company'), val('phone'), val('place'), val('date')].join('\n'))}`;
   if (!SHOP.endpoint) return finish('Preview only: nothing was sent', 'Online ordering is switched on when the site goes live. This is the order you would have sent.', spec);
   $('send').disabled = true; $('send').textContent = 'Sending…';
   try {
@@ -105,11 +113,11 @@ form.addEventListener('submit', async e => {
       venue: val('place'), date: val('date'), message: SHOP.name + ' website\n' + spec, page: location.host, website: val('website')})});
     const j = await r.json().catch(() => ({}));
     if (!r.ok || !j.ok) throw Object.assign(new Error(), {say: j.error});
-    window.track?.(o.hire ? 'hire_request' : 'lectern_order', {currency: 'GBP', value: o.total});
-    finish(o.hire ? 'Hire request sent' : 'Order sent', `Thanks, ${val('name')}. We'll reply to ${val('email')} with a fixed price${o.hire ? '' : ' and build date'} for you to approve.`, spec);
+    window.track?.(o.custom ? 'custom_enquiry' : o.hire ? 'hire_request' : 'lectern_order', {currency: 'GBP', value: o.total || 0});
+    finish(o.custom ? 'Idea sent' : o.hire ? 'Hire request sent' : 'Order sent', o.custom ? `Thanks, ${val('name')}. We'll reply to ${val('email')} with questions or a price.` : `Thanks, ${val('name')}. We'll reply to ${val('email')} with a fixed price${o.hire ? '' : ' and build date'} for you to approve.`, spec);
   } catch (err) {
     const a = document.createElement('a'); a.href = mail; a.textContent = `email it to ${SHOP.email}`;
     $('msg').replaceChildren((err.say || "We couldn't confirm that your order was sent.") + ' You can try again, or ', a, '.');
-  } finally { $('send').disabled = false; $('send').textContent = 'Send order'; }
+  } finally { $('send').disabled = false; $('send').textContent = sendLabel(order()); }
 });
 }
