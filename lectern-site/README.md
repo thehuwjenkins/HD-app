@@ -15,7 +15,7 @@ Orders go to HQ's public enquiry form (`/q/enquiry`) and arrive as an Enquiry-st
 One page per search topic, titles and descriptions, canonical links, sitemap, robots.txt, llms.txt, share image, and structured data (Organization, Product, Service, Article, FAQ, breadcrumbs).
 
 ## Changing the name
-Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-light.svg` over `src/assets/logo-light.svg`, and redraw `favicon.svg` and `apple-touch-icon.png` (they carry the boxed HD screen). The photos carry no brand name.
+Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-dark.svg` over `src/assets/logo-dark.svg`, and redraw `favicon.svg` and `apple-touch-icon.png` (they carry the boxed HD screen). The photos carry no brand name.
 
 ## Going live
 1. Register digitallecterns.co.uk (the main address) and add it to Cloudflare. Redirect any other domains, such as hd-digital.co.uk, to it. Pick www or non-www and redirect the other to it.

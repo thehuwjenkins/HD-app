@@ -53,7 +53,7 @@ const shell = (p, main) => `<!doctype html>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>${esc(p.title.includes(c.name) ? p.title : `${p.title} | ${c.name}`)}</title>
-${preview ? `<meta name="claude:search" content="Preview of a shop website for digital lecterns, also called LED lecterns or digital podiums. Visitors try a name or logo on a lectern photo, choose options with a running price, and fill in an order to buy or hire. Dark stage photography with cyan and purple wave lines.">\n` : ''}<meta name="description" content="${esc(p.desc)}">
+${preview ? `<meta name="claude:search" content="Preview of a shop website for digital lecterns, also called LED lecterns or digital podiums. Visitors try a name or logo on a lectern photo, choose options with a running price, and fill in an order to buy or hire. White pages with stage photography and cyan and purple accents.">\n` : ''}<meta name="description" content="${esc(p.desc)}">
 <meta name="robots" content="${c.live && !p.noindex ? 'index,follow,max-image-preview:large' : 'noindex'}">
 ${p.noindex ? '' : `<link rel="canonical" href="${full(p.slug)}">\n`}${c.searchConsole ? `<meta name="google-site-verification" content="${esc(c.searchConsole)}">\n` : ''}<meta property="og:type" content="website">
 <meta property="og:site_name" content="${esc(c.name)}">
@@ -63,7 +63,7 @@ ${p.noindex ? '' : `<link rel="canonical" href="${full(p.slug)}">\n`}${c.searchC
 <meta property="og:image" content="${c.domain}/assets/share.jpg">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="theme-color" content="#050609">
+<meta name="theme-color" content="#ffffff">
 <link rel="icon" href="${asset('favicon.svg')}" type="image/svg+xml">
 <link rel="apple-touch-icon" href="${asset('apple-touch-icon.png')}">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -74,7 +74,7 @@ ${p.noindex ? '' : `<link rel="canonical" href="${full(p.slug)}">\n`}${c.searchC
 <body>
 <a class="skip" href="#main">Skip to content</a>
 <header>
-  <a href="${u()}" class="logo"><img src="${asset('logo-light.svg')}" alt="${esc(c.name)}" width="297" height="100"></a>
+  <a href="${u()}" class="logo"><img src="${asset('logo-dark.svg')}" alt="${esc(c.name)}" width="297" height="100"></a>
   <nav aria-label="Main">${nav.map(n => `<a href="${u(n.slug)}"${n === p ? ' aria-current="page"' : ''}>${n.nav}</a>`).join('')}</nav>
   <a class="btn small" href="${u('', 'build')}">Order</a>
 </header>
@@ -83,7 +83,7 @@ ${main}
 </main>
 <footer>
   <div class="cols">
-    <div><img src="${asset('logo-light.svg')}" alt="${esc(c.name)}" width="297" height="100" loading="lazy"><p>Digital lecterns and custom screen builds, made in the UK by <a href="https://www.hd-events.co.uk/">HD Events</a>.${c.legal ? `<br>${esc(c.legal)}` : ''}</p></div>
+    <div><img src="${asset('logo-dark.svg')}" alt="${esc(c.name)}" width="297" height="100" loading="lazy"><p>Digital lecterns and custom screen builds, made in the UK by <a href="https://www.hd-events.co.uk/">HD Events</a>.${c.legal ? `<br>${esc(c.legal)}` : ''}</p></div>
     ${[['Buy', [['', 'Build and order'], 'digital-lectern-prices', 'custom-digital-builds', 'lecterns-for-av-companies', 'lecterns-for-venues']], ['Hire', ['digital-lectern-hire', 'digital-lectern-hire-london', 'digital-lectern-hire-south-wales']], ['Learn', ['digital-lectern-guide', 'led-lectern-digital-podium', 'brangwyn-hall-lecterns']], ['Company', ['about', 'contact', 'privacy']]]
       .map(([t, l]) => `<nav aria-label="${t}"><h2>${t}</h2>${l.map(s => Array.isArray(s) ? `<a href="${u('', 'build')}">${s[1]}</a>` : `<a href="${u(s)}">${pages.find(x => x.slug === s).h1}</a>`).join('')}</nav>`).join('')}
   </div>
