@@ -98,7 +98,7 @@ ${main}
 <footer>
   <div class="cols">
     <div><img src="${asset('logo-dark.svg')}" alt="${esc(c.name)}" width="297" height="100" loading="lazy"><p>Digital lecterns and custom screen builds, made in the UK by <a href="https://www.hd-events.co.uk/">HD Events</a>.${c.legal ? `<br>${esc(c.legal)}` : ''}</p></div>
-    ${[['Buy', [['', 'Build and order'], 'digital-lectern-prices', 'custom-digital-builds', 'lecterns-for-av-companies', 'lecterns-for-venues']], ['Hire', ['digital-lectern-hire', 'digital-lectern-hire-london', 'digital-lectern-hire-south-wales']], ['Learn', ['digital-lectern-guide', 'led-lectern-digital-podium', 'brangwyn-hall-lecterns']], ['Company', ['about', 'contact', 'privacy']]]
+    ${[['Buy', [['', 'Build and order'], 'digital-lectern-prices', 'comfort-monitors', 'custom-digital-builds', 'lecterns-for-av-companies', 'lecterns-for-venues']], ['Hire', ['digital-lectern-hire', 'digital-lectern-hire-london', 'digital-lectern-hire-south-wales']], ['Learn', ['digital-lectern-guide', 'led-lectern-digital-podium', 'brangwyn-hall-lecterns']], ['Company', ['about', 'contact', 'privacy']]]
       .map(([t, l]) => `<nav aria-label="${t}"><h2>${t}</h2>${l.map(s => Array.isArray(s) ? `<a href="${u('', 'build')}">${s[1]}</a>` : `<a href="${u(s)}">${pages.find(x => x.slug === s).h1}</a>`).join('')}</nav>`).join('')}
   </div>
   <p class="fine"><a href="mailto:${c.email}">${c.email}</a> <a href="tel:${c.phoneLink}">${c.phone}</a>${c.analytics ? ' <button id="cookieSettings" type="button">Cookie settings</button>' : ''}</p>

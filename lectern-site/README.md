@@ -25,3 +25,5 @@ Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-dark.svg` over 
 5. Google Search Console and Bing Webmaster Tools: verify and submit `/sitemap.xml`.
 6. Link to the new site from the digital lectern pages on hd-events.co.uk. Both sites cover the same searches, so decide which one should lead.
 7. Optional: set `analytics`. That adds the cookie banner and tracks orders and hire requests.
+
+`render/` holds the Blender scripts behind the comfort monitor pictures: `screen.py <font.ttf>` draws the screen, `mon.py` renders, `frames.py` makes the 36 spin pictures.

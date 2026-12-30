@@ -112,7 +112,9 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
   </div>
 </section>
 
-<section class="more"><div><h2>Need something other than a lectern?</h2><p>We also take on comfort monitors and custom digital boxes, built around the screen and connections you need.</p></div><a class="btn" href="${u('custom-digital-builds')}">Custom builds</a></section>
+<section class="monitor"><a href="${u('comfort-monitors')}" tabindex="-1" aria-hidden="true"><img src="${asset('comfort-monitor.webp')}" width="1920" height="1080" loading="lazy" alt=""></a><div><h2>Comfort monitors, built into stage wedges</h2><p>We take an old stage monitor and fit a screen where the grille was, with SDI, HDMI and USB inputs and TRUE1 power.</p><a class="btn dark" href="${u('comfort-monitors')}">See it from every side</a></div></section>
+
+<section class="more"><div><h2>Need something other than a lectern?</h2><p>We also take on custom digital boxes, built around the screen and connections you need.</p></div><a class="btn" href="${u('custom-digital-builds')}">Custom builds</a></section>
 
 <section class="hire pale" id="hire">
   <div class="copy">

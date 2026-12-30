@@ -99,19 +99,38 @@ export default ({c, u, gbp, img, priceTable, asset}) => [
     ['Can we specify our own build?', 'Yes. Tell us what you need in the notes and we will quote for it.']]
 },
 {
+  slug: 'comfort-monitors', type: 'article', spin: true,
+  title: 'Custom comfort monitors: screens built into stage wedges',
+  desc: 'We turn old stage monitors into comfort monitors, with a fitted screen and SDI, HDMI and USB inputs. Custom built in the UK for AV companies and venues.',
+  h1: 'Custom comfort monitors',
+  lead: 'We take an old stage monitor, remove the grille and fit a screen in its place. You get a comfort monitor that looks like it belongs on stage, with SDI, HDMI and USB inputs and a TRUE1 power connector.',
+  cta: 'custom', photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge comfort monitor showing slides, notes and a countdown'],
+  body: `<h2>Turn it round</h2>
+<div class="spin" data-frames="36" data-src="${asset('spin/00.webp')}"><div class="turn"><img src="${asset('spin/00.webp')}" width="960" height="720" draggable="false" alt="Wedge comfort monitor with a flat screen between curved black sides, and TRUE1 power, SDI, HDMI and USB sockets on the back"></div>
+<label>Drag the picture or use the slider<input type="range" min="0" max="35" value="0"></label></div>
+<p class="note">This is a computer-generated design, not a photo. The finished monitor depends on the cabinet we start with.</p>
+<h2>What the speaker sees</h2>
+<p>Whatever you send it: the current slide, the next one, notes, a countdown or a camera feed. It sits on the floor at the front of the stage, so they can glance down instead of turning round.</p>
+<h2>Inputs and power</h2>
+<ul><li><b>powerCON TRUE1</b> locking mains power</li><li><b>SDI</b> for long cable runs and broadcast kit</li><li><b>HDMI</b> for laptops and switchers</li><li><b>USB</b>: tell us what you want to plug in and we'll specify it to suit</li></ul>
+<figure class="wide"><img src="${asset('comfort-monitor-inputs.webp')}" width="900" height="580" loading="lazy" alt="Back of the comfort monitor design, with sockets labelled TRUE1, SDI, HDMI and USB"><figcaption>The input panel on our design</figcaption></figure>
+<h2>Have some old monitors?</h2>
+<p>Tell us the make and model, how many you have and what you'd plug into them. We'll check what size of screen fits and send you a price. If you're converting several, we can quote for them as a matching set.</p>`,
+  faq: [['How much does a comfort monitor cost?', 'It depends on the cabinet, the screen size and the inputs. We price each one from your description before any work starts.'],
+    ['Will it still work as a speaker?', 'No. The screen takes the place of the grille and the speaker behind it.'],
+    ['Which monitors can you convert?', 'Tell us the make and model. We need to check that a screen fits the front and that there is enough depth behind it.']]
+},
+{
   slug: 'custom-digital-builds', nav: 'Custom builds', type: 'article',
   title: 'Custom digital builds: comfort monitors and screen boxes',
   desc: 'Comfort monitors, screens in cabinets and custom digital boxes for AV companies, venues and events. Tell us what you need and we will price it.',
   h1: 'Custom digital builds',
   lead: "If it needs a screen, a cabinet and tidy connections, we can look at building it. Tell us the job it has to do and we'll tell you whether we can make it, and for how much.",
-  cta: 'custom', spin: true, photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge-shaped comfort monitor showing slides, notes and a countdown'],
-  body: `<h2>A comfort monitor that looks at home on stage</h2>
-<p>The shape of a floor wedge, with a screen where the grille would be. The speaker looks down and sees the current slide, the next one, their notes and the time left. The curved sides stand proud of the glass to protect it.</p>
-<div class="spin" data-frames="36" data-src="${asset('spin/00.webp')}"><div class="turn"><img src="${asset('spin/00.webp')}" width="960" height="720" draggable="false" alt="Wedge comfort monitor with a flat screen between curved black sides, and power, network, HDMI and XLR connectors on the back"></div>
-<label>Drag the picture or use the slider to turn it<input type="range" min="0" max="35" value="0"></label></div>
-<p class="note">This is a computer-generated design, not a photo. We'd agree the size, screen and connections with you before building one.</p>
+  cta: 'custom', photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge-shaped comfort monitor showing slides, notes and a countdown'],
+  body: `<h2>Comfort monitors</h2>
+<p>We fit a screen into an old stage monitor, with SDI, HDMI and USB inputs and TRUE1 power on the back. <a href="${u('comfort-monitors')}">See the comfort monitor and turn it round</a>.</p>
 <h2>Things we can price for you</h2>
-<ul><li><b>Comfort monitors.</b> A screen for the speaker or performer, in a cabinet that suits your stage.</li><li><b>Screens in cabinets.</b> A display built into a plinth, counter or stand for branding or information.</li><li><b>Connection and control boxes.</b> Your video, audio and power connectors on one tidy panel.</li><li><b>Changes to a lectern.</b> A different finish, layout or set of connections from our standard build.</li></ul>
+<ul><li><b>Comfort monitors.</b> A screen fitted into an old stage monitor, for the speaker or performer.</li><li><b>Screens in cabinets.</b> A display built into a plinth, counter or stand for branding or information.</li><li><b>Connection and control boxes.</b> Your video, audio and power connectors on one tidy panel.</li><li><b>Changes to a lectern.</b> A different finish, layout or set of connections from our standard build.</li></ul>
 <h2>What we need to know</h2>
 <ul><li>What it's for and where it will be used</li><li>Rough size, and the screen size if you know it</li><li>What plugs into it</li><li>Whether it stays put or travels</li><li>Any date you're working to</li></ul>
 <p>A rough sketch is fine. Describe it on the form and we'll ask for pictures when we reply.</p>
