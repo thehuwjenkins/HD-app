@@ -127,7 +127,7 @@ form.addEventListener('submit', async e => {
   $('msg').textContent = '';
   const o = order(), spec = describe(o);
   const mail = `mailto:${SHOP.email}?subject=${encodeURIComponent(o.custom ? 'Custom build enquiry' : o.hire ? 'Lectern hire request' : 'Lectern order')}&body=${encodeURIComponent([spec, '', val('name'), val('company'), val('phone'), val('place'), val('date')].join('\n'))}`;
-  if (!SHOP.endpoint) return finish('Preview only: nothing was sent', 'Online ordering is switched on when the site goes live. This is the order you would have sent.', spec);
+  if (!SHOP.endpoint) return finish('One more step: email this to us', "The form isn't sending online yet. Use the button to open an email with these details filled in, then press send.", spec, mail);
   $('send').disabled = true; $('send').textContent = 'Sending…';
   try {
     const r = await fetch(SHOP.endpoint, {method: 'POST', headers: {'content-type': 'application/json'}, signal: AbortSignal.timeout(20000), body: JSON.stringify({

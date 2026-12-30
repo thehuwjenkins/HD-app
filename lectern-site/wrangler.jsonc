@@ -1,1 +1,1 @@
-{"name":"lectern-works","compatibility_date":"2026-11-23","assets":{"directory":"./public"}}
+{"name":"hd-digital-builds","main":".worker/index.js","compatibility_date":"2026-11-23","workers_dev":true,"preview_urls":false,"no_bundle":false,"rules":[{"type":"Data","globs":["**/*.bin"],"fallthrough":true}]}
