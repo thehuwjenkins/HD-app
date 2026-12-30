@@ -79,7 +79,7 @@ function jobPage(j) {
   const project = j.projectId && projectOf(j.projectId);
   const issues = jobShortages(j);
   const main = nextStep(j);
-  const jpTabs = [["overview", "Overview"], ["kit", "Kit &amp; quote" + (quotes.length > 1 ? ` (${quotes.length})` : "")], ["crew", "Crew"], ["docs", `Documents${docCount ? ` (${docCount})` : ""}`], ["emails", `<span id="jpMailCount">${jobEmailLabel(j.id)}</span>`], ...(me.money ? [["money", "Money"]] : [])];
+  const jpTabs = [["overview", "Overview"], ["kit", "Kit &amp; quote" + (quotes.length > 1 ? ` (${quotes.length})` : "")], ["crew", "Crew" + (crewToFind(j) ? ` <span class="tag warning">${crewToFind(j)} to fill</span>` : "")], ["docs", `Documents${docCount ? ` (${docCount})` : ""}`], ["emails", `<span id="jpMailCount">${jobEmailLabel(j.id)}</span>`], ...(me.money ? [["money", "Money"]] : [])];
   if (!jpTabs.some(([k]) => k === jobTab)) jobTab = "overview";
   const on = (k) => `data-jptab="${k}" id="jp-${k}" ${k === jobTab ? "" : "hidden"}`;
   const fact = (l, v) => (v ? `<div class="jp-fact"><span class="muted">${l}</span><div>${v}</div></div>` : "");
@@ -104,18 +104,6 @@ function jobPage(j) {
   <section class="panel" ${on("emails")}><div id="jobEmail">${jobEmailCache[j.id] ? jobEmailHtml(j.id, jobEmailCache[j.id]) : '<p class="muted">Loading emails…</p>'}</div></section>
   ${me.money ? `<section class="panel" ${on("money")}>${jobMoneyTab(j, quotes)}</section>` : ""}
   </div>`;
-}
-// ---------- Crew tab ----------
-function jobCrewTab(j, w) {
-  const lead = db.staff.find((m) => String(m.id) === String(j.staffId));
-  const invites = db.crewInvites.filter((i) => String(i.jobId) === String(j.id));
-  const needed = (j.kit || []).filter(isCrewLine);
-  const line = (name, sub, tag) => `<div class="jp-row"><div class="jp-row-main"><b>${esc(name)}</b><div class="muted">${sub}</div></div>${tag}</div>`;
-  const people = (lead ? line(lead.name, "Lead crew member", "") : "") + invites.map((i) => {
-    const m = db.staff.find((x) => String(x.id) === String(i.staffId)), [label, cls] = INVITE_STATUS[inviteStatus(i)] || [i.status, ""];
-    return line(m?.name || "Crew member", esc(i.requirements || m?.role || ""), `<span class="tag ${cls}">${esc(label)}</span>`);
-  }).join("");
-  return `${needed.length ? `<p><span class="muted">On the quote:</span> ${needed.map((k) => esc(k.item) + " · " + crewQtyText(k)).join(", ")}</p>` : ""}${people || '<p class="empty">Nobody on this job yet.</p>'}${w ? `<div class="toolbar"><button class="btn small secondary" onclick="crewInviteEditor(${j.id})">${people ? "Manage crew" : "+ Add crew"}</button></div>` : ""}`;
 }
 // ---------- Money tab ----------
 function jobMoneyTab(j, quotes) {

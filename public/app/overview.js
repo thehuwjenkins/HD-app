@@ -30,7 +30,8 @@ function overviewFacts() {
   const invoicesToSend = db.jobs.filter(invoiceToSend);
   const unpaid = db.jobs.filter((j) => j.invoiceSentAt && !j.paidAt && !j.lostAt);
   const overdueInvoices = unpaid.filter((j) => (moneyDue(j, today)?.date || "9") < today);
-  return { today, wkFrom, wkTo, byStage, week, short, open, overdue, dueSoon, quotes, toInvoice, shouldBeOut, upcoming, thisWeek, nextWeek, awaitingReply, quotesToSend, invoicesToSend, unpaid, overdueInvoices };
+  const crew = [...byStage.booked, ...byStage.out].filter((j) => crewToFind(j)).sort(byStart);
+  return { crew, today, wkFrom, wkTo, byStage, week, short, open, overdue, dueSoon, quotes, toInvoice, shouldBeOut, upcoming, thisWeek, nextWeek, awaitingReply, quotesToSend, invoicesToSend, unpaid, overdueInvoices };
 }
 
 // The single most useful thing to do next: today's jobs, invoices to send, overdue money, shortages on booked jobs,
@@ -58,6 +59,7 @@ function nextAction(f) {
   if (w && past.length) return [`Did ${t(past[0])} go ahead?`, `The dates have passed and it's still at ${STAGE_LABELS[stageOf(past[0])]}${more(past.length, "to check")}.`, "Open job", `openJob(${past[0].id})`];
   if (quotes.length) return [`Chase the quote for ${t(quotes[0].j)}`, esc(quotes[0].text) + more(quotes.length, "to chase"), "Chase quote", `sendToClient(${quotes[0].j.id},'reminder','${quotes[0].why}')`];
   if (f.overdue.length) return [`Overdue: ${esc(f.overdue[0].title)}`, f.overdue.length === 1 ? "This task is past its due date." : `${f.overdue.length} tasks are past their due date.`, "Open tasks", "goWorkday()"];
+  if (w && f.crew.length) return [`Find crew for ${t(f.crew[0])}`, neededText(crewToFind(f.crew[0])) + more(f.crew.length, "to crew"), "Book crew", `openJob(${f.crew[0].id},'crew')`];
   if (w && maybe.length) return shortBit(maybe[0], maybe.length);
   return w ? ["You're all caught up", "Nothing urgent. Add the next enquiry when it comes in.", "New job", "newJob()"] : ["You're all caught up", "Nothing urgent right now.", "Calendar", "go('Calendar')"];
 }
@@ -105,7 +107,8 @@ function attentionPanel(f) {
     group("Payments to chase", from(["overdue", "due"], "Send reminder")) +
     group("Dates passed", w ? db.jobs.filter((j) => datesPassed(j, f.today)).map((j) => line(j, `Ended ${fmtDay(jobDays(j)[1] || jobDays(j)[0], { day: "numeric", month: "short" })} · still at ${esc(STAGE_LABELS[stageOf(j)])}`, `<div class="toolbar">${pastActions(j)}</div>`, "fu-past")) : []) +
     group("Quotes to chase", from(["unopened", "expiring"], "Chase quote")) +
-    group("Shortages on booked jobs", f.short.filter((x) => isBookedJob(x.job)).map((x) => line(x.job, `${x.issues.length} item${x.issues.length === 1 ? "" : "s"} short`, w ? b("Sort", `sortShortage(${x.job.id})`) : "")));
+    group("Shortages on booked jobs", f.short.filter((x) => isBookedJob(x.job)).map((x) => line(x.job, `${x.issues.length} item${x.issues.length === 1 ? "" : "s"} short`, w ? b("Sort", `sortShortage(${x.job.id})`) : ""))) +
+    group("Crew to find", f.crew.map((j) => { const r = jobCrewNeeds(j).roles.filter((x) => x.open); return line(j, esc([fmtRange(j), r.map((x) => `${x.open} × ${x.role}`).join(", ")].join(" · ")), b("Book crew", `openJob(${j.id},'crew')`)); }));
   return `<div class="panel attention"><h2>Needs attention</h2>${html || '<p class="muted">Nothing needs chasing.</p>'}</div>`;
 }
 

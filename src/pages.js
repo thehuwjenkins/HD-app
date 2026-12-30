@@ -54,6 +54,7 @@ function crewInvites(state,email){
     const when=day(j.start)?fmt(j.start,{weekday:'long',day:'numeric',month:'long'})+(time(j.start)?' from '+time(j.start):''):'Date to be confirmed';
     const f=(answer,label,cls)=>'<form method="post" action="/api/crew/invite"><input type="hidden" name="inviteId" value="'+escapeText(i.id)+'"><input type="hidden" name="answer" value="'+answer+'"><button class="'+cls+'">'+label+'</button></form>';
     return '<article class="invite"><div class="body"><span class="status prov">Invitation</span><h2>'+escapeText(j.title)+'</h2><p>'+escapeText(when)+'</p>'+(j.venue?'<p>'+escapeText(j.venue)+'</p>':'')+crewSchedule(j)+(j.load?'<p class="sched">'+escapeText(j.load)+'</p>':'')
+      +(i.role?'<p><b>Role:</b> '+escapeText(i.role)+'</p>':'')
       +(i.requirements?'<p><b>What we need:</b> '+escapeText(i.requirements)+'</p>':'')+'<p><b>Fee for the whole job:</b> '+money(i.fee)+'</p><div class="answer">'+f('accept','Accept job','yes')+f('decline','Decline','no')+'</div></div></article>';
   }).join('');
 }

@@ -14,9 +14,9 @@ function staff() {
         .map((m) => {
           const jobs = db.jobs.filter((j) => String(j.staffId) === String(m.id) && !["returned", "invoiced"].includes(stageOf(j))).length;
           const access = me.owner ? `<div class="access-line"><span class="muted">Access:</span> ${staffAccessSelect(m, `setStaffAccess(${m.id},this.value)`) || `<span class="muted">${esc(staffAccessText(m))}</span>`}</div>` : "";
-          return row(`<b>${esc(m.name)}</b><div class="muted">${esc(m.role || "")}${m.email ? " · " + esc(m.email) : " · no email (can't sign in)"}${jobs ? ` · ${jobs} upcoming job${jobs > 1 ? "s" : ""}` : ""}</div>${access}`, `<button class="btn small secondary" onclick="editStaff(${m.id})">Edit</button> <button class="btn small danger" onclick="removeStaff(${m.id})">Remove</button>`);
+          return row(`<b>${esc(m.name)}</b><div class="muted">${esc(m.skills?.length ? m.skills.join(", ") : m.role || "")}${m.email ? " · " + esc(m.email) : " · no email (can't sign in)"}${jobs ? ` · ${jobs} upcoming job${jobs > 1 ? "s" : ""}` : ""}</div>${access}`, `<button class="btn small secondary" onclick="editStaff(${m.id})">Edit</button> <button class="btn small danger" onclick="removeStaff(${m.id})">Remove</button>`);
         })
-        .join("") + `<p class="hint">Adding someone with an email lets them sign in. Choose their access next to their name: crew see only their own jobs; team members use the parts of HQ you choose. Removing them, or their email, stops their sign-in.</p>`,
+        .join("") + `<p class="hint">Press Edit to tick the roles someone can do: that decides who is suggested when you book crew. Adding someone with an email lets them sign in. Choose their access next to their name: crew see only their own jobs; team members use the parts of HQ you choose. Removing them, or their email, stops their sign-in.</p>`,
   );
 }
 function editStaff(id) {
@@ -25,7 +25,7 @@ function editStaff(id) {
   root.className = "modal";
   root.id = "staffDialog";
   root.innerHTML = `<form class="panel" onsubmit="saveStaff(event,${id})"><div class="line"><h2 style="margin:0">Edit ${esc(m.name)}</h2><button type="button" class="btn small ghost" onclick="$('staffDialog').remove()">Close</button></div>
-    <div class="form" style="margin-top:14px"><label><span class="muted">Name</span><input class="field" name="name" required value="${esc(m.name)}"></label><label><span class="muted">Role / speciality</span><input class="field" name="role" value="${esc(m.role || "")}"></label><label class="wide"><span class="muted">Email (they sign in with this)</span><input class="field" name="email" type="email" value="${esc(m.email || "")}"></label>${me.owner && staffAccessSelect(m, "") ? `<label class="wide"><span class="muted">Access</span>${staffAccessSelect(m, "").replace('class="field access-level"', 'class="field access-level" name="access"')}<span class="hint">Crew see only their own jobs. Team members use the parts of HQ you choose.</span></label>` : ""}</div>
+    <div class="form" style="margin-top:14px"><label><span class="muted">Name</span><input class="field" name="name" required value="${esc(m.name)}"></label><label><span class="muted">Role / speciality</span><input class="field" name="role" value="${esc(m.role || "")}"></label><label class="wide"><span class="muted">Email (they sign in with this)</span><input class="field" name="email" type="email" value="${esc(m.email || "")}"></label><fieldset class="wide crew-skills"><legend class="muted">Roles they can do</legend>${[...new Set([...crewRates().map((r) => r.role), ...(m.skills || [])])].map((r) => `<label><input type="checkbox" name="skill" value="${esc(r)}" ${(m.skills || []).includes(r) ? "checked" : ""}> ${esc(r)}</label>`).join("")}<span class="hint">With none ticked, HQ guesses from their role / speciality.</span></fieldset>${me.owner && staffAccessSelect(m, "") ? `<label class="wide"><span class="muted">Access</span>${staffAccessSelect(m, "").replace('class="field access-level"', 'class="field access-level" name="access"')}<span class="hint">Crew see only their own jobs. Team members use the parts of HQ you choose.</span></label>` : ""}</div>
     <button class="btn big" type="submit">Save</button></form>`;
   document.body.appendChild(root);
 }
@@ -33,7 +33,7 @@ function saveStaff(e, id) {
   e.preventDefault();
   const d = data(e);
   const m = db.staff.find((x) => x.id === id), oldEmail = m.email;
-  Object.assign(m, { name: d.name.trim(), role: d.role.trim(), email: d.email.trim().toLowerCase() });
+  Object.assign(m, { name: d.name.trim(), role: d.role.trim(), email: d.email.trim().toLowerCase(), skills: new FormData(e.target).getAll("skill") });
   if (me.owner) syncMemberFromStaff(oldEmail, m);
   $("staffDialog").remove();
   if (me.owner && d.access && d.access !== staffAccessLevel(m) && m.email) return setStaffAccess(id, d.access);
@@ -81,42 +81,7 @@ function crewPortal() {
 const INVITE_STATUS = { "Not sent": ["Not sent yet", ""], Invited: ["Invited · waiting for a reply", "warning"], Accepted: ["Accepted", "success"], Declined: ["Declined", "danger-tag"] };
 const inviteStatus = (i) => (i.status === "Draft — not sent" || !i.status ? "Not sent" : i.status);
 function crewInviteEditor(jobId) {
-  const j = db.jobs.find((x) => String(x.id) === String(jobId));
-  if (!j) return;
-  const existing = db.crewInvites.filter((i) => String(i.jobId) === String(jobId));
-  document.getElementById("crewInviteModal")?.remove();
-  const root = document.createElement("div");
-  root.id = "crewInviteModal";
-  root.className = "modal";
-  const cards = existing
-    .map((i) => {
-      const m = db.staff.find((x) => String(x.id) === String(i.staffId));
-      const [label, cls] = INVITE_STATUS[inviteStatus(i)] || [i.status, ""];
-      const when = i.respondedAt || i.sentAt;
-      return `<div class="crew-invite"><div class="line" style="border:0;padding:0"><div><b>${esc(m?.name || "Crew member")}</b>${me.money ? " · " + money(i.fee) : ""}<div class="muted">${esc(m?.email || "No email address: add one under Staff")}</div></div><span class="tag ${cls}">${esc(label)}${when ? " · " + fmtDay(String(when).slice(0, 10), { day: "numeric", month: "short" }) : ""}</span></div>
-        ${i.requirements ? `<p>${esc(i.requirements)}</p>` : ""}
-        <div class="toolbar" style="margin:8px 0 0"><button class="btn small" onclick="openInviteEmail(${i.id})">${inviteStatus(i) === "Not sent" ? "Send invite" : "Send again"}</button>${me.money ? `<button class="btn small secondary" onclick="editCrewFee(${i.id})">Edit fee</button>` : ""}<button class="btn small ghost" onclick="removeCrewInvite(${i.id})">Remove</button></div></div>`;
-    })
-    .join("");
-  root.innerHTML = `<div class="panel" style="max-width:760px;margin:auto"><div class="line"><h2 style="margin:0">Crew · ${esc(j.title)}</h2><button class="btn small ghost" onclick="closeCrewInvite()">Close</button></div>
-    <p class="hint">Add each person and press <b>Send invite</b>: it opens an email to them with the job details and fee. They sign in at ${esc(location.host)} with that email address and accept or decline. Accepted jobs appear on their "My jobs" page, with damage reports, debrief and photo uploads.</p>
-    <form onsubmit="saveCrewInvite(event,${j.id})" class="form"><label><span class="muted">Crew member</span><select name="staffId" class="field" required><option value="">Select person</option>${db.staff.map((m) => `<option value="${m.id}">${esc(m.name)}${m.email ? "" : " (no email)"}</option>`).join("")}</select></label><label class="money-only"><span class="muted">Fixed fee for the whole job (£)</span><input name="fee" class="field" type="number" min="0" step="0.01" ${me.money ? "required" : 'value="0"'}></label><label class="wide"><span class="muted">Role / what you need from them</span><textarea name="requirements" class="field" rows="3" placeholder="e.g. FOH engineer, arrive at 08:00, black clothing"></textarea></label><div class="wide"><button class="btn" type="submit">Add to crew</button></div></form>
-    <h3>Crew for this job</h3>${cards || '<p class="hint">Nobody invited yet.</p>'}</div>`;
-  document.body.appendChild(root);
-}
-function closeCrewInvite() {
-  document.getElementById("crewInviteModal")?.remove();
-}
-function saveCrewInvite(e, jobId) {
-  e.preventDefault();
-  const d = Object.fromEntries(new FormData(e.target));
-  if (db.crewInvites.some((i) => String(i.jobId) === String(jobId) && String(i.staffId) === String(d.staffId))) return alert("This person is already on the crew list for this job.");
-  const inv = { id: uid(), jobId, staffId: d.staffId, fee: Number(d.fee) || 0, requirements: d.requirements, status: "Not sent" };
-  db.crewInvites.push(inv);
-  save();
-  crewInviteEditor(jobId);
-  const m = db.staff.find((x) => String(x.id) === String(d.staffId));
-  if (m?.email && confirm(`Send the invite to ${m.name} now?`)) openInviteEmail(inv.id);
+  openJob(Number(jobId), "crew");
 }
 function removeCrewInvite(id) {
   const i = db.crewInvites.find((x) => String(x.id) === String(id));
@@ -124,7 +89,7 @@ function removeCrewInvite(id) {
   if (!confirm(`Take ${m?.name || "this person"} off the crew for this job?${inviteStatus(i) === "Accepted" ? " They had accepted, so let them know." : ""}`)) return;
   db.crewInvites = db.crewInvites.filter((x) => x !== i);
   save();
-  crewInviteEditor(i.jobId);
+  render();
 }
 // The invite email: opens in Gmail or the email app, with the job details and how to reply.
 function openInviteEmail(id) {
@@ -133,7 +98,7 @@ function openInviteEmail(id) {
   const m = db.staff.find((x) => String(x.id) === String(i.staffId));
   if (!m?.email) return alert(`${m?.name || "This person"} has no email address. Add one under Staff first: they sign in with it to accept.`);
   const co = db.company?.name || "HD Events";
-  const body = `Hi ${m.name.split(" ")[0]},\n\nWould you like to work on ${j.title}?\n\nWhen: ${fmtRange(j)}${j.venue ? "\nWhere: " + j.venue : ""}${crewTimesText(j) ? "\n" + crewTimesText(j) : ""}${j.load ? "\nSchedule: " + j.load : ""}${i.requirements ? "\nWhat we need: " + i.requirements : ""}\nFee for the whole job: ${"£" + (Number(i.fee) || 0).toFixed(2)}\n\nTo accept or decline, sign in at ${location.origin} with this email address (${m.email}). You'll be sent a code to sign in, then the invite is at the top of your jobs.\n\nThanks,\n${co}`;
+  const body = `Hi ${m.name.split(" ")[0]},\n\nWould you like to work on ${j.title}?\n\nWhen: ${fmtRange(j)}${j.venue ? "\nWhere: " + j.venue : ""}${crewTimesText(j) ? "\n" + crewTimesText(j) : ""}${j.load ? "\nSchedule: " + j.load : ""}${i.role ? "\nRole: " + i.role : ""}${i.requirements ? "\nWhat we need: " + i.requirements : ""}\nFee for the whole job: ${"£" + (Number(i.fee) || 0).toFixed(2)}\n\nTo accept or decline, sign in at ${location.origin} with this email address (${m.email}). You'll be sent a code to sign in, then the invite is at the top of your jobs.\n\nThanks,\n${co}`;
   document.getElementById("inviteEmail")?.remove();
   const root = document.createElement("div");
   root.className = "modal";
@@ -155,7 +120,7 @@ function sendInviteVia(how, id) {
   i.sentAt = new Date().toISOString();
   save();
   $("inviteEmail")?.remove();
-  crewInviteEditor(i.jobId);
+  render();
   toast("Invite ready to send in your email");
 }
 function editCrewFee(id) {
@@ -166,7 +131,7 @@ function editCrewFee(id) {
   if (v.trim() === "" || !Number.isFinite(Number(v)) || Number(v) < 0) return alert("Enter a valid amount.");
   i.fee = Number(v);
   save();
-  crewInviteEditor(i.jobId);
+  render();
   if (inviteStatus(i) !== "Not sent" && confirm("The fee has changed. Send them an updated invite?")) openInviteEmail(i.id);
 }
 function previewCrewInvite(id) {

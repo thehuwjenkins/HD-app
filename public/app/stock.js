@@ -231,6 +231,7 @@ export function validate(state) {
   }
   for(const job of state.jobs){
     if(job.docs!==undefined)validateJobDocs(job);
+    if(job.crewRoles!==undefined&&(!Array.isArray(job.crewRoles)||job.crewRoles.some(r=>!r||typeof r.role!=='string'||!r.role.trim()||!Number.isSafeInteger(r.qty)||r.qty<1||r.qty>50)))throw Error(String(job.title)+' — invalid crew role');
     if(job.phases!==undefined){
       if(!Array.isArray(job.phases)||job.phases.length>60)throw Error(String(job.title)+' — invalid times');
       for(const p of job.phases){
@@ -584,6 +585,34 @@ export function crewTimes(job){
 }
 export const phaseWhen=(at)=>new Date(at.slice(0,10)+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})+' '+at.slice(11);
 export const crewTimesText=(job)=>crewTimes(job).map(t=>t.label+': '+phaseWhen(t.at)).join('\n');
+// ---------- Crew roles ----------
+// What a job needs, role by role: the crew lines on its quotes plus any roles added on the Crew tab (job.crewRoles).
+// quotes = the main job and its booked extra quotes; invites = everyone booked or asked on them.
+// open = places nobody has been allocated to yet (someone who declined frees their place).
+export function crewNeeds(quotes,invites){
+  const rows=new Map(),key=r=>String(r||'').trim().toLowerCase();
+  const need=(role,n,where)=>{const k=key(role);if(!k||!(n>0))return;if(!rows.has(k))rows.set(k,{role:String(role).trim(),onQuote:0,added:0,people:[]});rows.get(k)[where]+=n;};
+  for(const q of quotes){
+    for(const k of q.kit||[])if((k.category||'')===CREW_CATEGORY)need(k.item,Number(k.qty)||0,'onQuote');
+    for(const r of q.crewRoles||[])need(r.role,Number(r.qty)||0,'added');
+  }
+  const others=[];
+  for(const i of invites)(rows.get(key(i.role))?.people||others).push(i);
+  const count=(l,...s)=>l.filter(i=>s.includes(i.status)).length;
+  const roles=[...rows.values()].map(r=>{
+    const total=r.onQuote+r.added,on=r.people.filter(i=>i.status!=='Declined').length;
+    return {...r,need:total,accepted:count(r.people,'Accepted'),waiting:count(r.people,'Invited'),open:Math.max(0,total-on)};
+  });
+  return {roles,others,open:roles.reduce((n,r)=>n+r.open,0)};
+}
+// Can this person do this role? Uses the roles ticked for them, or a guess from their job title when none are.
+const ROLE_ALIKE={audio:'sound',lights:'lighting',lx:'lighting',technician:'tech'}, ROLE_VAGUE=new Set(['engineer','tech','skilled','and','operator','assistant','senior','junior','lead','of','the']);
+const roleWords=s=>String(s||'').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean).map(w=>ROLE_ALIKE[w]||w);
+export function canDoRole(person,role){
+  if(person.skills?.length)return person.skills.some(s=>s.toLowerCase()===String(role).toLowerCase());
+  const has=new Set(roleWords(person.role)),all=roleWords(role),main=all.filter(w=>!ROLE_VAGUE.has(w));
+  return main.length?main.some(w=>has.has(w)):all.some(w=>has.has(w));
+}
 // ---------- Payments ----------
 // Card payments go through Stripe. UK law bans adding a card fee for consumers (and for most cards a
 // business pays with), so the fee is only added for business clients (a company name on the client),
@@ -688,4 +717,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {crewNeeds, canDoRole, PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

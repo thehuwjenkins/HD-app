@@ -743,7 +743,7 @@ function jobValue(j) {
 // A template keeps a job's kit, crew lines, client, venue, lead crew, schedule and notes, but no dates,
 // stage, quote, invoice or booking history. "New job from template" opens the job builder pre-filled.
 let jobFromTemplate = null;
-const TEMPLATE_FIELDS = ["title", "clientId", "client", "venue", "staffId", "load", "notes", "discount", "discountPct", "depositPct", "vehicleIds", "terms"];
+const TEMPLATE_FIELDS = ["title", "clientId", "client", "venue", "staffId", "load", "notes", "discount", "discountPct", "depositPct", "vehicleIds", "terms", "crewRoles"];
 function templateData(src, kit) {
   const t = {};
   for (const f of TEMPLATE_FIELDS) if (src[f] !== undefined && src[f] !== "") t[f] = src[f];

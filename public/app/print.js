@@ -62,7 +62,7 @@ function jobCrew(j) {
   if (lead) names.push(lead.name);
   db.crewInvites.filter((i) => String(i.jobId) === String(j.id)).forEach((i) => {
     const s = db.staff.find((x) => String(x.id) === String(i.staffId));
-    if (s && !names.includes(s.name)) names.push(s.name + (i.status ? " (" + i.status + ")" : ""));
+    if (s && !names.includes(s.name)) names.push(s.name + (i.role ? ", " + i.role : "") + (i.status ? " (" + i.status + ")" : ""));
   });
   return names;
 }

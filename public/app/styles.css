@@ -1231,3 +1231,17 @@ body:has(> .modal) { overflow: hidden; }
 @media (min-width: 1000px) { .cal-head, .cal-head .toolbar { flex-wrap: nowrap; } .cal-head h2 { white-space: nowrap; } }
 @media (max-width: 700px) { .cal-act { flex-direction: column; align-items: flex-end; } .cal-head .toolbar { gap: 6px; } .cal-head .toolbar .btn.small { padding-left: 11px; padding-right: 11px; } }
 .cal-head .seg { flex: none; } .cal-head .seg span { white-space: nowrap; } @media (min-width: 1000px) { .cal-head h2 { min-width: 0; } }
+
+/* ---------- Crew booking ---------- */
+.crew-role { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 12px 14px; margin-bottom: 10px; } .crew-role .toolbar { margin: 8px 0 0; }
+.crew-role-head { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; } .crew-role-head > div:first-child { min-width: 0; overflow-wrap: anywhere; }
+.crew-person { border-top: 1px solid var(--border); margin-top: 10px; padding-top: 10px; } .crew-give { max-width: 200px; }
+.crew-add { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; } .crew-add label { flex: 1 1 170px; } .crew-add .btn { flex: none; }
+.crew-choose { max-width: 720px; margin: auto; } .crew-choose .crew-pickrow { border-top: 1px solid var(--border); padding: 12px 0; } .crew-choose summary { cursor: pointer; padding: 12px 0; font-weight: 600; border-top: 1px solid var(--border); }
+.crew-pickrow .crew-role-head { flex-wrap: nowrap; }
+.crew-diary { display: flex; flex-wrap: wrap; gap: 3px; margin: 8px 0; } .crew-diary span { width: 30px; text-align: center; font-size: 12.5px; line-height: 1.25; padding: 3px 0; border-radius: 5px; background: var(--surface-2); border: 1px solid var(--border); } .crew-diary i { display: block; font-style: normal; font-size: 10.5px; color: var(--muted); }
+.crew-diary .busy, .crew-key.busy { background: #f7c9c4; } .crew-diary .maybe, .crew-key.maybe { background: #fde7b8; } .crew-diary .job, .crew-key.job { box-shadow: 0 0 0 2px var(--accent); }
+.crew-key { display: inline-block; width: 13px; height: 13px; border-radius: 3px; border: 1px solid var(--border); vertical-align: -2px; margin-left: 6px; }
+.crew-skills { border: 0; padding: 0; margin: 0; } .crew-skills label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; font-size: 15px; } .crew-skills input { width: 18px; height: 18px; accent-color: var(--accent); } .crew-skills .hint { display: block; }
+.cal-need { display: inline-block; width: 17px; height: 17px; line-height: 17px; border-radius: 50%; background: #b45309; color: #fff; text-align: center; font-size: 12px; font-weight: 700; margin-right: 5px; } .cal-needtext { color: #92400e; font-size: 13.5px; font-weight: 600; }
+.crew-key { margin-right: 3px; } .jp-tabs .tag { font-size: 12px; padding: 2px 8px; }
