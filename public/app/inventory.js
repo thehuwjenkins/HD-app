@@ -56,7 +56,7 @@ function stockLine(i) {
   if (out.qty) bits.push(`<span class="out-now" title="${esc(out.jobs.map((j) => j.qty + " on " + j.title).join(", "))}">${out.qty} out${out.jobs.length === 1 ? " on " + esc(out.jobs[0].title) : ""}</span>`);
   if (svc) bits.push(`${svc} in service`);
   if (kept) bits.push(`${kept} kept in packages`);
-  return bits.join(" · ") + ` <span class="muted">of ${Number(i.qty) || 0}</span>`;
+  return bits.join(" · ") + ` <span class="muted">of ${Number(i.qty) || 0}</span>` + (hasWarehouses(db) ? `<div class="muted">${esc(whereText(i))}</div>` : "");
 }
 function accBox(id) {
   const self = db.inventory.find((x) => x.id === id);
@@ -90,16 +90,17 @@ function editItem(id) {
   const root = document.createElement("div");
   root.className = "modal";
   root.id = "itemDialog";
-  const numField = (name, label, value, step = "0.1") => `<label><span class="muted">${label}</span><input class="field" type="number" min="0" step="${step}" name="${name}" value="${hasNum(value) ? esc(value) : ""}"></label>`;
+  const numField = (name, label, value, step = "any") => `<label><span class="muted">${label}</span><input class="field" type="number" min="0" step="${step}" name="${name}" value="${hasNum(value) ? esc(value) : ""}"></label>`;
   const withEst = (field, name, on) => field.replace("</label>", `<span class="est-line"><input type="checkbox" name="${name}" ${on ? "checked" : ""}> This is an estimate</span></label>`);
   root.innerHTML = `<form class="panel" onsubmit="saveItem(event,${isNew ? "null" : id})"><div class="line"><h2 style="margin:0">${isNew ? "Add equipment" : "Edit " + esc(i.name)}</h2><button type="button" class="btn small ghost" onclick="$('itemDialog').remove()">Close</button></div>
     <div class="form" style="margin-top:14px">
       <label><span class="muted">Equipment name</span><input class="field" name="name" required value="${esc(i.name)}" placeholder="e.g. Allen & Heath SQ5" ${isNew ? `oninput="if(!this.form.category.dataset.touched)this.form.category.value=guessCategory(this.value)"` : ""}></label>
       <label><span class="muted">Department</span><select class="field" name="category" required onchange="this.dataset.touched=1">${inventoryCats().map((c) => `<option value="${esc(c)}" ${c === i.category ? "selected" : ""}>${esc(DEPT_LABELS[c] || c)}</option>`).join("")}</select><span class="hint">Sorts it on jobs, quotes and picking lists.</span></label>
       ${numField("qty", "Quantity owned", i.qty, "1")}${numField("service", "Out for service", i.service, "1")}
+      ${warehouseList().slice(1).map((w) => numField("at_" + w.id, "Of those, kept at " + esc(w.name), i.at?.[w.id] || 0, "1")).join("")}
       ${withEst(numField("weightKg", "Weight each (kg), as it travels", i.weightKg), "weightEst", i.weightEst)}
-      ${me.money ? `${withEst(numField("value", "Value each (£): what it's worth or cost", i.value, "1"), "valueEst", i.valueEst)}${numField("price", "Default hire price per day (£)", i.price, "0.01")}` : ""}
-      <div class="wide dims"><span class="muted">Size as it travels, in its case (cm): length × width × height</span><div class="dims-row">${["lengthCm", "widthCm", "heightCm"].map((f, n) => `<input class="field" type="number" min="0" step="0.5" name="${f}" placeholder="${["Length", "Width", "Height"][n]}" aria-label="${["Length", "Width", "Height"][n]} in cm" value="${hasNum(i[f]) ? esc(i[f]) : ""}">`).join("<span>×</span>")}</div>
+      ${me.money ? `${withEst(numField("value", "Value each (£): what it's worth or cost", i.value), "valueEst", i.valueEst)}${numField("price", "Default hire price per day (£)", i.price, "0.01")}` : ""}
+      <div class="wide dims"><span class="muted">Size as it travels, in its case (cm): length × width × height</span><div class="dims-row">${["lengthCm", "widthCm", "heightCm"].map((f, n) => `<input class="field" type="number" min="0" step="any" name="${f}" placeholder="${["Length", "Width", "Height"][n]}" aria-label="${["Length", "Width", "Height"][n]} in cm" value="${hasNum(i[f]) ? esc(i[f]) : ""}">`).join("<span>×</span>")}</div>
         <div class="dims-row"><label class="est-line"><input type="checkbox" name="stackable" ${i.stackable === false ? "" : "checked"}> Other things can be stacked on it</label><label class="est-line"><input type="checkbox" name="inCase" ${i.inCase ? "checked" : ""}> Travels inside another case (takes no extra space)</label></div></div>
       <div class="wide acc-box"><span class="muted">Accessories (optional extras that usually go out with it, each with its own price)</span><div id="accBox">${accBox(id)}</div></div>
       <label class="wide"><span class="muted">Notes (model, serial, where the figures came from)</span><textarea class="field" name="notes" rows="2">${esc(i.notes || "")}</textarea></label>
@@ -116,6 +117,10 @@ function saveItem(e, id) {
   if (db.inventory.some((x) => x.id !== id && x.name.toLowerCase() === name.toLowerCase())) return alert("Another item already has that name.");
   const n = (v) => (v === "" || v === undefined ? undefined : Number(v));
   const next = { ...i, name, category: d.category, qty: Number(d.qty) || 0, service: Number(d.service) || 0, weightKg: n(d.weightKg), weightEst: d.weightEst === "on", lengthCm: n(d.lengthCm), widthCm: n(d.widthCm), heightCm: n(d.heightCm), stackable: d.stackable === "on", inCase: d.inCase === "on", notes: d.notes.trim() };
+  if (hasWarehouses(db)) {
+    next.at = Object.fromEntries(warehouseList().slice(1).map((w) => [w.id, Math.round(Number(d["at_" + w.id])) || 0]).filter(([, n]) => n));
+    if (!Object.keys(next.at).length) delete next.at;
+  }
   if (next.stackable) delete next.stackable; // stackable is the default
   if (accDraft.length) next.accessories = accDraft.map((a) => ({ item: a.item, qty: a.qty }));
   else delete next.accessories;
@@ -132,6 +137,7 @@ function saveItem(e, id) {
     db.jobs.forEach((j) => (j.kit || []).forEach((k) => k.item === i.name && (k.item = name)));
     db.inventory.forEach((x) => (x.accessories || []).forEach((a) => a.item === i.name && (a.item = name)));
     db.crossHires.forEach((h) => h.item === i.name && (h.item = name));
+    db.jobs.forEach((j) => (j.transfers || []).forEach((t) => t.item === i.name && (t.item = name)));
     db.jobs.forEach((j) => (j.kit || []).forEach((k) => k.accessoryOf === i.name && (k.accessoryOf = name)));
   }
   // A new hire price can update jobs that haven't been quoted yet (sent quotes and bookings keep their price).
@@ -176,13 +182,14 @@ function exportInventory() {
     const s = String(v ?? "");
     return /[",\n]/.test(s) || /^[=+\-@]/.test(s) ? '"' + (/^[=+\-@]/.test(s) ? "'" : "") + s.replace(/"/g, '""') + '"' : s;
   };
-  const head = ["Equipment", "Category", "Owned", "Out of service", "Booked out now", "Available now", "Length (cm)", "Width (cm)", "Height (cm)", "Weight each (kg)", "Weight estimated", "Total weight (kg)", ...(me.money ? ["Value each (£)", "Value estimated", "Total value (£)", "Hire price per day (£)"] : []), "Accessories", "Notes"];
+  const head = ["Equipment", "Category", "Owned", "Out of service", "Booked out now", "Available now", "Length (cm)", "Width (cm)", "Height (cm)", "Weight each (kg)", "Weight estimated", "Total weight (kg)", ...(me.money ? ["Value each (£)", "Value estimated", "Total value (£)", "Hire price per day (£)"] : []), ...(hasWarehouses(db) ? ["Kept at"] : []), "Accessories", "Notes"];
   const rows = [...db.inventory]
     .sort((a, b) => (a.category || "").localeCompare(b.category || "") || a.name.localeCompare(b.name))
     .map((i) => [
       i.name, i.category || "", i.qty, i.service, outNow(db, i.name).qty, availableToHire(i), i.lengthCm ?? "", i.widthCm ?? "", i.heightCm ?? "",
       hasNum(i.weightKg) ? i.weightKg : "", i.weightEst ? "Yes" : "", hasNum(i.weightKg) ? Math.round(i.weightKg * i.qty * 10) / 10 : "",
       ...(me.money ? [hasNum(i.value) ? i.value : "", i.valueEst ? "Yes" : "", hasNum(i.value) ? Math.round(i.value * i.qty * 100) / 100 : "", Number(i.price) || 0] : []),
+      ...(hasWarehouses(db) ? [whereText(i)] : []),
       (i.accessories || []).map((a) => a.qty + " x " + a.item).join("; "),
       i.notes || "",
     ]);

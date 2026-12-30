@@ -43,7 +43,7 @@ const navSections = [
   ["Calendar", [["Calendar", "Calendar"], ["Out & back", "Out & back"]]],
   ["Jobs", [["Jobs", "List"], ["Pipeline", "Board"], ["Money", "Money"], ["Projects", "Projects"]]],
   ["Clients", [["CRM", "Clients"]]],
-  ["Kit", [["Inventory", "Inventory"], ["Packages", "Packages"], ["Cross-hire", "Cross-hire"]]],
+  ["Kit", [["Inventory", "Inventory"], ["Packages", "Packages"], ["Cross-hire", "Cross-hire"], ["Warehouses", "Warehouses"]]],
   ["Crew", [["Staff", "Staff"], ["Crew Portal", "Crew preview"]]],
   ["Events & design", [["Events", "Events"], ["Show Designer", "Show Designer"]]],
   ["Settings", [["Branding", "Branding"], ["People & access", "People & access"], ["Backups & history", "Backups & history"]]],
@@ -58,9 +58,9 @@ const pageLabel = (page) => (page === "Overview" ? "Home" : page === "Jobs" ? "A
 const SECTION_PAGES = {
   overview: ["Overview"],
   planner: ["Events", "Sign-ups"],
-  jobs: ["Pipeline", "Out & back", "Calendar", "Jobs", "Show Designer", "Cross-hire"],
+  jobs: ["Pipeline", "Out & back", "Calendar", "Jobs", "Show Designer", "Cross-hire", "Warehouses"],
   tasks: ["My Workday", "Projects"],
-  kit: ["Inventory", "Packages", "Cross-hire"],
+  kit: ["Inventory", "Packages", "Cross-hire", "Warehouses"],
   people: ["Staff", "Crew Portal", "CRM"],
 };
 const canSee = (page) => me.owner || (page === "Money" ? me.money && hasSection("jobs") : (me.sections || []).some((s) => (SECTION_PAGES[s] || []).includes(page)));
@@ -114,6 +114,7 @@ const pages = {
   Inventory: () => inventory(),
   Packages: () => packages(),
   "Cross-hire": () => crossHire(),
+  Warehouses: () => warehouses(),
   Staff: () => staff(),
   "Crew Portal": () => crewPortal(),
   CRM: () => crm(),

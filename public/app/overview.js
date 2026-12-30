@@ -108,6 +108,7 @@ function attentionPanel(f) {
     group("Dates passed", w ? db.jobs.filter((j) => datesPassed(j, f.today)).map((j) => line(j, `Ended ${fmtDay(jobDays(j)[1] || jobDays(j)[0], { day: "numeric", month: "short" })} · still at ${esc(STAGE_LABELS[stageOf(j)])}`, `<div class="toolbar">${pastActions(j)}</div>`, "fu-past")) : []) +
     group("Quotes to chase", from(["unopened", "expiring"], "Chase quote")) +
     group("Shortages on booked jobs", f.short.filter((x) => isBookedJob(x.job)).map((x) => line(x.job, `${x.issues.length} item${x.issues.length === 1 ? "" : "s"} short`, w ? b("Sort", `sortShortage(${x.job.id})`) : ""))) +
+    group("Transfers to finish", db.jobs.filter((j) => isBookedJob(j) && !j.lostAt && openTransfers(j).length).map((j) => line(j, openTransfers(j).map((t) => `${t.qty} × ${esc(t.item)} from ${esc(warehouseName(t.from))}, ${t.status.toLowerCase()}`).join("; "), b("Transfers", "go('Warehouses')")))) +
     group("Crew to find", f.crew.map((j) => { const r = jobCrewNeeds(j).roles.filter((x) => x.open); return line(j, esc([fmtRange(j), r.map((x) => `${x.open} × ${x.role}`).join(", ")].join(" · ")), b("Book crew", `openJob(${j.id},'crew')`)); }));
   return `<div class="panel attention"><h2>Needs attention</h2>${html || '<p class="muted">Nothing needs chasing.</p>'}</div>`;
 }

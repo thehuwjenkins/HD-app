@@ -96,8 +96,8 @@ function jobPage(j) {
   </section>
   <nav class="jp-tabs" role="tablist" aria-label="Parts of this job">${jpTabs.map(([k, l]) => `<button type="button" role="tab" data-tab="${k}" class="${k === jobTab ? "active" : ""}" aria-selected="${k === jobTab}" onclick="setJobTab('${k}')">${l}</button>`).join("")}</nav>
   <section class="panel" ${on("overview")}>
-    <div class="jp-facts">${fact("Client", c ? esc([c.name, c.company].filter(Boolean).join(" · ")) + `<div class="muted">${esc([c.email, c.phone].filter(Boolean).join(" · "))}</div>` : esc(j.client || ""))}${fact("Venue", esc(j.venue || ""))}${fact("Dates", esc(fmtRange(j)))}${fact("Times", jobPhases(j).map((p) => `<div><b>${PHASES.find(([k]) => k === p.type)[1]}</b> ${esc(phaseWhen(p.start))}${p.end && p.end !== p.start ? " – " + esc(p.end.slice(0, 10) === p.start.slice(0, 10) ? p.end.slice(11) : phaseWhen(p.end)) : ""}</div>`).join(""))}${fact("Schedule notes", esc(j.load || ""))}${fact("Project", project ? `<a href="#" onclick="openProject(${project.id});return false">${esc(project.name)}</a>` : "")}${fact("Event plan", plan && canSee("Events") ? `<a href="#" onclick="openPlan(${plan.id});return false">${esc(plan.title)}</a>` : "")}${fact("Crew / technical notes", esc(j.notes || ""))}${fact("Note to client", esc(j.clientNote || ""))}</div>
-    ${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar">${reportsBadge(j)}</div>` : ""}</section>
+    <div class="jp-facts">${fact("Client", c ? esc([c.name, c.company].filter(Boolean).join(" · ")) + `<div class="muted">${esc([c.email, c.phone].filter(Boolean).join(" · "))}</div>` : esc(j.client || ""))}${fact("Venue", esc(j.venue || ""))}${fact("Dates", esc(fmtRange(j)))}${fact("Goes out from", hasWarehouses(db) ? esc(jobWarehouse(j, db).name) : "")}${fact("Times", jobPhases(j).map((p) => `<div><b>${PHASES.find(([k]) => k === p.type)[1]}</b> ${esc(phaseWhen(p.start))}${p.end && p.end !== p.start ? " – " + esc(p.end.slice(0, 10) === p.start.slice(0, 10) ? p.end.slice(11) : phaseWhen(p.end)) : ""}</div>`).join(""))}${fact("Schedule notes", esc(j.load || ""))}${fact("Project", project ? `<a href="#" onclick="openProject(${project.id});return false">${esc(project.name)}</a>` : "")}${fact("Event plan", plan && canSee("Events") ? `<a href="#" onclick="openPlan(${plan.id});return false">${esc(plan.title)}</a>` : "")}${fact("Crew / technical notes", esc(j.notes || ""))}${fact("Note to client", esc(j.clientNote || ""))}</div>
+    ${jobTransferBox(j)}${jobCrossHireLine(j)}${reportsBadge(j) ? `<div class="toolbar">${reportsBadge(j)}</div>` : ""}</section>
   <section class="panel" ${on("kit")}>${quotes.map((q) => jobQuoteRow(q, j)).join("")}${quotes.length > 1 ? `<p class="hint">Each quote has its own number, client link and invoice, and the client can accept them separately.</p>` : ""}${w && me.money ? `<div class="toolbar"><button class="btn small secondary" onclick="newQuoteDialog(${j.id})">+ Another quote</button></div>` : ""}</section>
   <section class="panel" ${on("crew")}>${jobCrewTab(j, w)}</section>
   <section class="panel" ${on("docs")}>${w ? `<div class="toolbar" style="margin-top:0"><button class="btn small secondary" onclick="newJobDoc(${j.id},'ra')">+ Risk assessment</button><button class="btn small secondary" onclick="newJobDoc(${j.id},'ms')">+ Method statement</button><button class="btn small secondary" onclick="newJobDoc(${j.id})">+ Other document</button><button class="btn small secondary" onclick="uploadJobFile(${j.id})">Upload a file</button></div>` : ""}${jobDocRows(j)}</section>
@@ -144,7 +144,7 @@ function newQuoteDialog(id) {
     (d) => {
       const src = db.jobs.find((x) => String(x.id) === d.from);
       const q = { load: "", contact: "", notes: "" };
-      for (const f of ["clientId", "client", "contact", "venue", "start", "end", "load", "staffId", "projectId", "terms", "quoteStyle", "discountPct", "depositPct"]) if (j[f] !== undefined) q[f] = j[f];
+      for (const f of ["clientId", "client", "contact", "venue", "start", "end", "load", "staffId", "projectId", "terms", "quoteStyle", "discountPct", "depositPct", "warehouseId"]) if (j[f] !== undefined) q[f] = j[f];
       if (src) for (const f of ["discount", "discountPct", "depositPct", "clientNote", "quoteStyle"]) if (src[f] !== undefined) q[f] = src[f];
       const name = d.name.trim();
       Object.assign(q, { id: uid(), parentJobId: j.id, quoteName: name, title: j.title + " · " + name, quoteNo: nextQuoteNo(db.jobs, numbersGiven), stage: "enquiry", booking: "Draft", createdAt: new Date().toISOString(), kit: (src?.kit || []).map((k) => ({ ...k })) });
@@ -159,7 +159,7 @@ function syncQuotesFromJob(old, j) {
   if (!old) return;
   for (const q of extraQuotes(j)) {
     if (q.acceptedAt || !["enquiry", "quote"].includes(stageOf(q))) continue;
-    for (const f of ["clientId", "client", "venue", "start", "end", "projectId"]) if (String(q[f] ?? "") === String(old[f] ?? "")) q[f] = j[f];
+    for (const f of ["clientId", "client", "venue", "start", "end", "projectId", "warehouseId"]) if (String(q[f] ?? "") === String(old[f] ?? "")) q[f] = j[f];
     if (q.quoteName && q.title === old.title + " · " + q.quoteName) q.title = j.title + " · " + q.quoteName;
   }
 }

@@ -11,9 +11,9 @@
 export const SECTIONS = {
   overview: {label: 'Overview', pages: ['Overview'], write: [], read: []},
   planner: {label: 'Events', pages: ['Events', 'Sign-ups'], write: ['plans'], read: ['plans', 'staff']},
-  jobs: {label: 'Jobs, pipeline & calendar', pages: ['Pipeline', 'Out & back', 'Calendar', 'Jobs', 'Show Designer', 'Cross-hire'], write: ['jobs', 'crewInvites', 'crossHires', 'clients', 'jobReports', 'jobTemplates', 'shows'], read: ['jobs', 'crewInvites', 'crossHires', 'inventory', 'packages', 'staff', 'clients', 'jobReports', 'jobTemplates', 'shows']},
+  jobs: {label: 'Jobs, pipeline & calendar', pages: ['Pipeline', 'Out & back', 'Calendar', 'Jobs', 'Show Designer', 'Cross-hire', 'Warehouses'], write: ['jobs', 'crewInvites', 'crossHires', 'clients', 'jobReports', 'jobTemplates', 'shows'], read: ['jobs', 'crewInvites', 'crossHires', 'inventory', 'packages', 'staff', 'clients', 'jobReports', 'jobTemplates', 'shows']},
   tasks: {label: 'Tasks & projects', pages: ['My Workday', 'Projects'], write: ['tasks', 'projects'], read: ['tasks', 'projects']},
-  kit: {label: 'Kit & packages', pages: ['Inventory', 'Packages', 'Cross-hire'], write: ['inventory', 'packages', 'crossHires'], read: ['inventory', 'packages', 'crossHires', 'jobs']},
+  kit: {label: 'Kit & packages', pages: ['Inventory', 'Packages', 'Cross-hire', 'Warehouses'], write: ['inventory', 'packages', 'crossHires'], read: ['inventory', 'packages', 'crossHires', 'jobs']},
   people: {label: 'Staff & contacts', pages: ['Staff', 'Crew Portal', 'CRM'], write: ['staff', 'clients', 'crewInvites'], read: ['staff', 'clients', 'crewInvites', 'jobs']},
   money: {label: 'Money: prices, quotes, totals and crew fees', pages: [], write: ['quotes'], read: ['quotes']},
 };
@@ -91,7 +91,7 @@ export function visibleState(state, versions, who) {
     v[c] = versions[c];
   }
   // Company details and logo are shared; the access list and anything else stays with the owner.
-  for (const k of ['company', 'branding', 'vehicles']) if (k in state) { s[k] = state[k]; v.settings[k] = versions.settings[k]; }
+  for (const k of ['company', 'branding', 'vehicles', 'warehouses']) if (k in state) { s[k] = state[k]; v.settings[k] = versions.settings[k]; }
   return {state: s, versions: v};
 }
 

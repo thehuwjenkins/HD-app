@@ -81,7 +81,65 @@ export function outNow(state,name){
   return {qty:n,jobs};
 }
 export function outstandingQty(job,item){const x=movementTotals(job)[item];return x?Math.max(0,x.out-x.in):0;}
-export function shortages(job, state) {
+// ---------- Warehouses and transfers ----------
+// state.warehouses = [{id, name}], the first being the main one. An item's qty is everything owned; item.at says how
+// many of those are kept at each other warehouse, {warehouseId: n}, and the rest are at the main one.
+// A job goes out from one warehouse (job.warehouseId, or the main one). job.transfers brings stock to it from
+// another: [{id, item, qty, from, status}]. A transfer holds that stock for the job from the moment it's requested
+// until the job is back, when it counts at its own warehouse again.
+export const TRANSFER_STATUSES=['Requested','In transit','Received'];
+export const hasWarehouses=(state)=>(state.warehouses||[]).length>1;
+export const jobWarehouse=(job,state)=>(state.warehouses||[]).find(w=>String(w.id)===String(job.warehouseId))||(state.warehouses||[])[0];
+// What's kept where: [{id, name, qty}].
+export function stockAt(item,state){
+  const list=state.warehouses||[],away=list.slice(1).map(w=>({id:w.id,name:w.name,qty:Number(item.at?.[w.id])||0}));
+  return list.length?[{id:list[0].id,name:list[0].name,qty:(Number(item.qty)||0)-away.reduce((n,w)=>n+w.qty,0)},...away]:[];
+}
+// The same, less what's out for service or kept in packages (taken from the main warehouse first).
+function usableAt(item,state){
+  let off=(Number(item.service)||0)+setAside(state,item.name);
+  return stockAt(item,state).map(w=>{const cut=Math.min(off,Math.max(0,w.qty));off-=cut;return {...w,qty:w.qty-cut};});
+}
+const jobTransfers=(job,name)=>(job.transfers||[]).filter(t=>t.item===name);
+const sumQty=(l)=>l.reduce((n,x)=>n+(Number(x.qty)||0),0);
+// Free at each warehouse for this job's dates, after every other booked job's own stock and transfers.
+export function freeAt(job,state,name){
+  const item=(state.inventory||[]).find(i=>i.name===name);
+  if(!item)return [];
+  const [start,end]=bounds(job);
+  const others=state.jobs.filter(j=>j.id!==job.id&&(j.booking==='Reserved'||outstandingQty(j,name)>0)).flatMap(j=>{
+    const out=outstandingQty(j,name),t=bounds(j),home=String(jobWarehouse(j,state)?.id),moves=jobTransfers(j,name),moved=sumQty(moves);
+    const planned=j.booking==='Reserved'?sumQty(j.kit.filter(k=>!k.external&&!k.kept&&k.item===name)):0;
+    // While the job is on it holds its transfers in full; after its return date, only what's still out.
+    const from=(total,held)=>id=>(home===id?Math.max(0,total-moved):0)+Math.min(held,sumQty(moves.filter(m=>String(m.from)===id)));
+    return [{title:j.title,time:t,takes:from(Math.max(out,planned),j.booking==='Reserved'?Infinity:out)},...(out?[{title:j.title,time:[t[1],Infinity],takes:from(out,out)}]:[])];
+  }).filter(j=>j.time[0]<end&&j.time[1]>start);
+  return usableAt(item,state).map(w=>{
+    const id=String(w.id);let peak=0;
+    for(const time of new Set([start,...others.map(j=>Math.max(start,j.time[0]))]))peak=Math.max(peak,others.filter(j=>j.time[0]<=time&&time<j.time[1]).reduce((n,j)=>n+j.takes(id),0));
+    return {id:w.id,name:w.name,free:Math.max(0,w.qty-peak)};
+  });
+}
+// What a job is short of. With more than one warehouse each entry also says what the others can send (from) and
+// what's left to hire in (toHire).
+export function shortages(job,state){
+  const all=totalShortages(job,state);
+  if(!hasWarehouses(state))return all;
+  const issues=all.filter(s=>s.name.endsWith(' (kept together)')),home=jobWarehouse(job,state),needed=new Map();
+  for(const k of job.kit)if(!k.external&&!k.kept)needed.set(k.item,(needed.get(k.item)||0)+k.qty);
+  for(const [name,need] of needed){
+    const places=freeAt(job,state,name),moves=jobTransfers(job,name),cover=hiredIn(job,state,name);
+    const here=places.find(w=>w.id===home.id)?.free||0,short=need-here-sumQty(moves)-cover;
+    if(short<=0)continue;
+    let left=short;
+    const from=places.filter(w=>w.id!==home.id).map(w=>({...w,free:w.free-sumQty(moves.filter(m=>String(m.from)===String(w.id)))})).filter(w=>w.free>0).sort((a,b)=>b.free-a.free)
+      .map(w=>{const send=Math.min(left,w.free);left-=send;return {...w,send};});
+    issues.push({name,required:need,owned:here,at:home.name,short,from,toHire:left,conflicts:all.find(s=>s.name===name)?.conflicts||[],...(cover?{hiredIn:cover}:{}),...(moves.length?{moving:sumQty(moves)}:{})});
+  }
+  return issues;
+}
+// Shortages against everything owned, wherever it is.
+function totalShortages(job, state) {
   const [start,end] = bounds(job);
   const issues = [];
   const needed = new Map();
@@ -196,8 +254,15 @@ export function validate(state) {
       ids.add(row.id);
     }
   }
+  const places=state.warehouses||[];
+  if(!Array.isArray(places)||places.some(w=>!w||!Number.isSafeInteger(w.id)||typeof w.name!=='string'||!w.name.trim())||new Set(places.map(w=>w.id)).size!==places.length||new Set(places.map(w=>w.name.trim().toLowerCase())).size!==places.length)throw Error('Each warehouse needs its own name');
   const names = new Set();
   for(const item of state.inventory){
+    if(item.at!==undefined){
+      const away=Object.entries(item.at||{});
+      for(const [id,n] of away)if(!places.slice(1).some(w=>String(w.id)===id)||!Number.isSafeInteger(n)||n<0)throw Error(item.name+' — invalid warehouse count');
+      if(sumQty(away.map(([,qty])=>({qty})))>item.qty)throw Error(item.name+' — more kept at other warehouses than you own. Change where it\'s kept first.');
+    }
     if(typeof item.name!=='string'||!item.name.trim()||names.has(item.name.toLowerCase())) throw Error('Equipment needs a unique name');
     names.add(item.name.toLowerCase());
     if(!Number.isSafeInteger(item.qty)||!Number.isSafeInteger(item.service)||item.service<0||item.qty<item.service) throw Error('Invalid stock count');
@@ -232,6 +297,7 @@ export function validate(state) {
   for(const job of state.jobs){
     if(job.docs!==undefined)validateJobDocs(job);
     if(job.crewRoles!==undefined&&(!Array.isArray(job.crewRoles)||job.crewRoles.some(r=>!r||typeof r.role!=='string'||!r.role.trim()||!Number.isSafeInteger(r.qty)||r.qty<1||r.qty>50)))throw Error(String(job.title)+' — invalid crew role');
+    if(job.transfers!==undefined&&(!Array.isArray(job.transfers)||job.transfers.some(t=>!t||!Number.isSafeInteger(t.id)||typeof t.item!=='string'||!Number.isSafeInteger(t.qty)||t.qty<1||t.from==null||!TRANSFER_STATUSES.includes(t.status))))throw Error(String(job.title)+' — invalid transfer');
     if(job.phases!==undefined){
       if(!Array.isArray(job.phases)||job.phases.length>60)throw Error(String(job.title)+' — invalid times');
       for(const p of job.phases){
@@ -527,7 +593,7 @@ export function freeFor(job,state,name){
   const item=(state.inventory||[]).find(i=>i.name===name);
   if(!item)return 0;
   const Q=1e6,probe={...job,id:job.id??-1,kit:[{item:name,qty:Q}]};
-  const issue=shortages(probe,state).find(x=>x.name===name);
+  const issue=totalShortages(probe,state).find(x=>x.name===name);
   const others=issue?issue.required-Q:0;
   const [a,b]=bounds(job);
   const owned=item.qty-item.service-setAside(state,name);
@@ -717,4 +783,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {crewNeeds, canDoRole, PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {TRANSFER_STATUSES, hasWarehouses, jobWarehouse, stockAt, freeAt, crewNeeds, canDoRole, PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});

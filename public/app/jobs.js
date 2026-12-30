@@ -72,6 +72,7 @@ function jobEditor() {
     <label><span class="muted">Contract the client signs</span><select class="field" name="terms">${[["hire", "Terms of Hire"], ["install", "Installation Agreement"], ["none", "No contract"]].map(([v, l]) => `<option value="${v}" ${v === (j.terms || "hire") ? "selected" : ""}>${l}</option>`).join("")}</select>${j.termsAgreed ? `<span class="hint">Signed by ${esc(j.termsAgreed.name)} · <a href="/q/${esc(j.quoteToken)}/terms" target="_blank" rel="noopener">view</a></span>` : ""}</label>
     <label><span class="muted">Lead crew member</span><select class="field" name="staffId"><option value="">Select staff</option>${db.staff.map((m) => `<option value="${m.id}" ${String(m.id) === String(j.staffId) ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
     <label><span class="muted">Schedule notes</span><input class="field" name="load" value="${esc(j.load || "")}" placeholder="e.g. Loading bay shuts at 6pm"></label>
+    ${warehouseField(j)}
     ${phaseEditor(j)}
     <label class="jw-wide"><span class="muted">Crew / technical notes (the client doesn't see these)</span><textarea class="field" name="notes" rows="2">${esc(j.notes || "")}</textarea></label>
     <label class="jw-wide"><span class="muted">Note to client (shown on the quote)</span><textarea class="field" name="clientNote" rows="3" maxlength="2000">${esc(j.clientNote || "")}</textarea></label>
@@ -99,7 +100,7 @@ function jobEditor() {
 function draftJob() {
   const f = document.getElementById("jobForm");
   const j = db.jobs.find((x) => x.id === editingJob) || {};
-  return { ...j, id: editingJob ?? -1, start: f?.elements.start?.value || j.start || "", end: f?.elements.end?.value || j.end || "", kit: draftKit };
+  return { ...j, id: editingJob ?? -1, start: f?.elements.start?.value || j.start || "", end: f?.elements.end?.value || j.end || "", kit: draftKit, ...(f?.elements.warehouseId ? { warehouseId: Number(f.elements.warehouseId.value) } : {}) };
 }
 // How many of a package are free on the job's dates: as many as its scarcest item allows, after what's already on the job.
 function packageFreeFor(p, job) {
@@ -136,7 +137,7 @@ function kitResults(q) {
       const left = free - onJob;
       const head = i.category !== lastCat ? `<div class="kb-cat">${esc((lastCat = i.category) || "Other")}</div>` : "";
       const pick = kitPick.get(i.id) || 0;
-      return `${head}<div class="kb-row ${onJob ? "on-job" : ""} ${pick ? "picked" : ""}" id="kbr_${i.id}" onclick="if(!event.target.closest('.kb-add'))pickKit(${i.id},1)"><div class="kb-name"><b>${esc(i.name)}</b><span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}${i.accessories?.length ? " · with accessories" : ""}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
+      return `${head}<div class="kb-row ${onJob ? "on-job" : ""} ${pick ? "picked" : ""}" id="kbr_${i.id}" onclick="if(!event.target.closest('.kb-add'))pickKit(${i.id},1)"><div class="kb-name"><b>${esc(i.name)}</b><span class="muted">${me.money ? money(i.price) + " · " : ""}${weightText(i)}${hasWarehouses(db) ? " · " + esc(whereText(i)) : ""}${i.accessories?.length ? " · with accessories" : ""}${onJob ? ` · <span class="kb-on">${onJob} on this job</span>` : ""}</span></div>
         ${kbFree(left, dated)}${kbPick(i.id, i.name, pick)}</div>`;
     })
     .join("")}</div>`;
@@ -576,6 +577,14 @@ function saveJob(e) {
   for (const k of Object.keys(d)) if (k.startsWith("vehicle_")) delete d[k];
   d.vehicleIds = vehicleIds;
   const before = db.jobs.find((x) => x.id === editingJob);
+  let dropped = 0;
+  if (d.warehouseId !== undefined) {
+    d.warehouseId = Number(d.warehouseId);
+    // A transfer from the warehouse the job now goes out from isn't needed.
+    const keep = (before?.transfers || []).filter((t) => String(t.from) !== String(d.warehouseId));
+    dropped = (before?.transfers || []).length - keep.length;
+    if (dropped) d.transfers = keep.length ? keep : undefined;
+  }
   d.phases = readPhases();
   if (!d.phases) return;
   d.phases = phasesFollowDates(d, before);
@@ -598,6 +607,7 @@ function saveJob(e) {
     alert("Add at least one equipment item before booking.");
     return;
   }
+  if (dropped) setTimeout(() => toast(`Saved. ${dropped} transfer${dropped === 1 ? "" : "s"} removed: the job now goes out from there.`), 70);
   let j = {
     ...d,
     booking,
@@ -614,7 +624,7 @@ function saveJob(e) {
     })),
   };
   if (j.booking === "Reserved") {
-    let proposed = { ...j, id: editingJob };
+    let proposed = { ...j, transfers: "transfers" in j ? j.transfers : before?.transfers, id: editingJob };
     let [from, to] = bounds(proposed);
     if (!(to > from)) {
       alert("Return must follow collection");
@@ -707,7 +717,7 @@ function duplicateJob(id) {
   let j = db.jobs.find((j) => j.id === id);
   if (!j) return;
   // A fresh enquiry: same kit and details, but none of the original's quote, acceptance or invoice.
-  const { phases, pickPrintedAt, lostAt, clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
+  const { transfers, phases, pickPrintedAt, lostAt, clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
   let copy = {
     ...rest,
     booking: "Draft",
@@ -743,7 +753,7 @@ function jobValue(j) {
 // A template keeps a job's kit, crew lines, client, venue, lead crew, schedule and notes, but no dates,
 // stage, quote, invoice or booking history. "New job from template" opens the job builder pre-filled.
 let jobFromTemplate = null;
-const TEMPLATE_FIELDS = ["title", "clientId", "client", "venue", "staffId", "load", "notes", "discount", "discountPct", "depositPct", "vehicleIds", "terms", "crewRoles"];
+const TEMPLATE_FIELDS = ["title", "clientId", "client", "venue", "staffId", "load", "notes", "discount", "discountPct", "depositPct", "vehicleIds", "terms", "crewRoles", "warehouseId"];
 function templateData(src, kit) {
   const t = {};
   for (const f of TEMPLATE_FIELDS) if (src[f] !== undefined && src[f] !== "") t[f] = src[f];

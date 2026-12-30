@@ -77,6 +77,8 @@ function jobInfoGrid(j) {
     ["Times", crewTimesText(j).replaceAll("\n", " · ")],
     ["Schedule", j.load],
     ["Crew", jobCrew(j).join(", ")],
+    ["Goes out from", hasWarehouses(db) ? jobWarehouse(j, db).name : ""],
+    ["Coming from other warehouses", (j.transfers || []).map((t) => `${t.qty} × ${t.item} from ${warehouseName(t.from)} (${t.status.toLowerCase()})`).join("; ")],
     ["Vehicles", vehicles.join(", ")],
     ["Stage", STAGE_LABELS[stageOf(j)]],
   ].filter(([, v]) => v);

@@ -1245,3 +1245,8 @@ body:has(> .modal) { overflow: hidden; }
 .crew-skills { border: 0; padding: 0; margin: 0; } .crew-skills label { display: inline-flex; gap: 6px; align-items: center; margin: 4px 14px 4px 0; font-size: 15px; } .crew-skills input { width: 18px; height: 18px; accent-color: var(--accent); } .crew-skills .hint { display: block; }
 .cal-need { display: inline-block; width: 17px; height: 17px; line-height: 17px; border-radius: 50%; background: #b45309; color: #fff; text-align: center; font-size: 12px; font-weight: 700; margin-right: 5px; } .cal-needtext { color: #92400e; font-size: 13.5px; font-weight: 600; }
 .crew-key { margin-right: 3px; } .jp-tabs .tag { font-size: 12px; padding: 2px 8px; }
+
+/* ---------- Warehouses ---------- */
+.wh-stock { margin-top: 10px; } .wh-row { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--border); }
+.wh-name { flex: 1 1 200px; min-width: 0; overflow-wrap: anywhere; } .wh-name .muted { display: block; font-size: 13px; } .wh-counts { display: flex; flex-wrap: wrap; gap: 8px 14px; } .wh-counts > * { display: flex; flex-direction: column; gap: 2px; font-size: 13px; min-width: 74px; } .wh-counts b { font-size: 16px; padding: 7px 0; } .wh-counts .field { width: 84px; min-height: 38px; padding: 6px 10px; }
+.transfer-offer { border: 1px solid var(--border); border-left: 4px solid var(--accent); border-radius: var(--radius-sm); padding: 12px 14px; margin: 12px 0; } .transfer-offer .btn[type=submit] { margin-top: 10px; }
