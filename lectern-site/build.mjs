@@ -104,7 +104,7 @@ ${main}
   <p class="fine"><a href="mailto:${c.email}">${c.email}</a> <a href="tel:${c.phoneLink}">${c.phone}</a>${c.analytics ? ' <button id="cookieSettings" type="button">Cookie settings</button>' : ''}</p>
 </footer>
 ${c.analytics ? '<div id="cookies" role="region" aria-label="Cookies" hidden><p>Can we use Google Analytics cookies to see how the site is used?</p><button class="btn small" id="cookieYes">Accept</button><button class="btn small line" id="cookieNo">Decline</button></div>\n' : ''}<script>window.SHOP = ${JSON.stringify({name: c.name, endpoint: c.orders, email: c.email, analytics: c.analytics}).replace(/</g, '\\u003c')};</script>
-${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug === '' && !p.noindex ? `<script src="${ver('app.js')}"></script>\n` : ''}${p.spin ? `<script src="${ver('spin.js')}"></script>\n` : ''}</body>
+${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug === '' && !p.noindex ? `<script src="${ver('app.js')}"></script>\n` : ''}${p.spin || (p.slug === '' && !p.noindex) ? `<script src="${ver('spin.js')}"></script>\n` : ''}</body>
 </html>
 `;
 

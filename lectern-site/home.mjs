@@ -23,6 +23,14 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
   </div>
 </section>
 
+<section class="monitor" id="comfort-monitor">
+  <div class="spin" data-frames="36" data-src="${asset('spin/00.webp')}"><div class="turn"><img src="${asset('spin/00.webp')}" width="960" height="720" draggable="false" alt="Wedge comfort monitor with a flat screen between curved black sides, and TRUE1 power, SDI, HDMI and USB sockets on the back"></div>
+  <label>Drag to turn it round<input type="range" min="0" max="35" value="0"></label></div>
+  <div><h2>Custom comfort monitors</h2><p>We take an old stage monitor and fit a screen where the grille was. The speaker sees slides, notes and the time left without turning round.</p>
+  <ul><li>SDI, HDMI and USB inputs</li><li>powerCON TRUE1 power</li><li>Built from your old monitors, or tell us what you need</li></ul>
+  <a class="btn dark" href="${u('comfort-monitors')}">More about comfort monitors</a><p class="note">Computer-generated design. The finished monitor depends on the cabinet we start with.</p></div>
+</section>
+
 <section class="try pale" id="try">
   <div class="stage" id="stage"><img src="${asset('lectern-blank.webp')}" width="1122" height="1402" alt="Digital lectern showing your text or logo on its screen"><div id="screen" aria-hidden="true"><img id="shownLogo" alt="" hidden><span id="shownText"></span></div></div>
   <div class="copy">
@@ -111,8 +119,6 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
     <p><a href="${u('brangwyn-hall-lecterns')}">Read the full story</a></p>
   </div>
 </section>
-
-<section class="monitor"><a href="${u('comfort-monitors')}" tabindex="-1" aria-hidden="true"><img src="${asset('comfort-monitor.webp')}" width="1920" height="1080" loading="lazy" alt=""></a><div><h2>Comfort monitors, built into stage wedges</h2><p>We take an old stage monitor and fit a screen where the grille was, with SDI, HDMI and USB inputs and TRUE1 power.</p><a class="btn dark" href="${u('comfort-monitors')}">See it from every side</a></div></section>
 
 <section class="more"><div><h2>Need something other than a lectern?</h2><p>We also take on custom digital boxes, built around the screen and connections you need.</p></div><a class="btn" href="${u('custom-digital-builds')}">Custom builds</a></section>
 
