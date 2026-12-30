@@ -1,5 +1,5 @@
 // Home page, including the order form.
-export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq}) => `<section class="hero" id="top">
+export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq, closer, spots}) => `<section class="hero" id="top">
   <img class="wave" src="${asset('wave.svg')}" alt="" width="1200" height="300">
   <div class="copy">
     <h1>Digital lecterns, built for the stage</h1>
@@ -11,7 +11,16 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
       <div><dt>Delivery</dt><dd>UK-wide</dd></div>
     </dl>
   </div>
-  <img class="shot" src="${asset('hero.webp')}" width="1122" height="1402" fetchpriority="high" alt="Black digital lectern with a full-height front screen and two gooseneck microphones, in a hall lit purple">
+  <div class="live" id="live">
+    <img src="${asset('hero-blank.webp')}" width="1122" height="1402" fetchpriority="high" alt="Black digital lectern with a full-height front screen and two gooseneck microphones, in a hall lit purple">
+    <div class="face" id="face" aria-hidden="true">
+      <div class="s-event on"><small>Welcome</small><b>Annual Conference 2027</b><i></i></div>
+      <div class="s-speaker"><small>Now speaking</small><b>Dr Maya Patel</b><span>Opening keynote</span></div>
+      <div class="s-awards"><small>And the winner is</small><b>Event of the Year</b><span>Annual Awards 2027</span></div>
+      <div class="s-sponsor"><b>Thank you to our sponsors</b><u>Your logo</u><u>Your logo</u><u>Your logo</u></div>
+    </div>
+    <div class="picker" role="group" aria-label="Change what the lectern screen shows">${['Event', 'Speaker', 'Awards', 'Sponsors'].map((t, i) => `<button type="button" aria-pressed="${!i}">${t}</button>`).join('')}</div>
+  </div>
 </section>
 
 <section class="try pale" id="try">
@@ -31,6 +40,11 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
     </fieldset>
     <p class="note">Your logo stays on your device. It isn't uploaded. Microphones shown are an option.</p>
   </div>
+</section>
+
+<section class="closer" id="closer">
+  <div class="head"><h2>Take a closer look</h2><p>Tap a point on the photo, or an item in the list. These are lecterns we built for the Brangwyn Hall, so they include some optional extras.</p></div>
+  ${closer.map(spots).join('\n  ')}
 </section>
 
 <section class="build" id="build"><span id="hire-form"></span><span id="custom-form"></span>
@@ -83,7 +97,7 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
   <h2>Our lecterns at work</h2>
   <div class="grid">
     <figure><img src="${asset('lectern-steel-awards.webp')}" loading="lazy" width="698" height="872" alt="Brushed steel lectern showing 2026 Player Awards on its front screen"><figcaption>Brushed steel finish, branded for a player awards night</figcaption></figure>
-    <figure><img src="${asset('lectern-top-monitor.webp')}" loading="lazy" width="738" height="922" alt="Top of a lectern with a built-in monitor and a pull-out shelf"><figcaption>Comfort monitor and pull-out laptop shelf</figcaption></figure>
+    <figure><img src="${asset('brangwyn-lectern-cases.webp')}" loading="lazy" width="1200" height="1274" alt="Two lecterns in padded branded cases on wheel boards"><figcaption>Padded cases with the venue's own branding</figcaption></figure>
     <figure><img src="${asset('lectern-in-use.webp')}" loading="lazy" width="900" height="1125" alt="Speaker on stage behind a digital lectern"><figcaption>In use at the British Nuclear Medicine Society Autumn Meeting 2026</figcaption></figure>
   </div>
 </section>
@@ -106,7 +120,6 @@ export default ({c, u, asset, gbp, options, optionGroup, standard, faqSection, h
     <p>Hire from ${gbp(c.hire)} a day plus delivery, anywhere in the UK including London. If you need a lectern for ${c.paysBack} days or more a year, buying usually works out cheaper.</p>
     <div class="acts"><a class="btn dark" href="#build" data-hire-link>Request a hire</a><a class="btn darkline" href="${u('digital-lectern-hire')}">How hire works</a></div>
   </div>
-  <figure><img src="${asset('lectern-rear-panel.webp')}" loading="lazy" width="720" height="540" alt="Connection panel with HDMI, blue powerCON and XLR connectors"><figcaption>Connection panel: HDMI, powerCON and XLR</figcaption></figure>
 </section>
 
 ${faqSection(homeFaq)}

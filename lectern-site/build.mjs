@@ -25,6 +25,20 @@ const optionGroup = g => `<fieldset class="opts"><legend>${g.group}${g.hint ? ` 
         </fieldset>`;
 const priceTable = `<table><thead><tr><th scope="col">Item</th><th scope="col">Price ex VAT</th></tr></thead><tbody><tr><th scope="row">Standard lectern<small>${standard.join('. ')}</small></th><td>${gbp(c.base)}</td></tr>${options.flatMap(g => g.items).map(i => `<tr><th scope="row">${i.name}<small>${i.text}</small></th><td>${priceText(i)}</td></tr>`).join('')}<tr><th scope="row">Hire<small>Per lectern, plus delivery</small></th><td>${gbp(c.hire)} a day</td></tr></tbody></table>`;
 const img = (f, w, h, alt, cap) => `<figure><img src="${asset(f)}" width="${w}" height="${h}" loading="lazy" alt="${esc(alt)}">${cap ? `<figcaption>${cap}</figcaption>` : ''}</figure>`;
+const priceOf = id => gbp(options.flatMap(g => g.items).find(i => i.id === id).price);
+// Tappable points on the photos. x and y are percentages of the picture.
+const closer = [
+  {img: ['lectern-top-monitor.webp', 738, 922, 'Top of a digital lectern, with a monitor, microphone and pull-out shelf'], points: [
+    [57, 18, 'Comfort monitor', `The speaker sees slides, notes or a timer. Option: ${priceOf('oComfort')}, or ${priceOf('oTouch')} for touch.`],
+    [50, 5, 'Gooseneck microphone', `Fitted at the front edge, clear of the screen. Option: ${priceOf('oGoose')} for a pair.`],
+    [27, 61, 'Pull-out laptop shelf', "Slides out for the speaker's laptop, then away again. Option: we'll quote."],
+    [77, 94, 'Connections', 'Cables plug in low down, out of the audience\'s view.']]},
+  {img: ['lectern-rear-panel.webp', 720, 540, 'Connection panel with HDMI, blue powerCON and XLR connectors'], points: [
+    [22, 28, 'HDMI', 'One for each screen, so the front can show branding while the speaker sees slides.'],
+    [41, 40, 'powerCON', 'One locking power lead runs everything in the lectern.'],
+    [71, 49, 'XLR', `Microphones go straight to the sound desk. Comes with built-in microphone inputs, ${priceOf('oMicIn')}.`]]}
+];
+const spots = ({img: [f, w, h, alt], points}, n) => `<div class="spots"><div class="pic"><img src="${asset(f)}" width="${w}" height="${h}" loading="lazy" alt="${esc(alt)}">${points.map(([x, y], i) => `<button type="button" class="dot" data-p="${n}-${i}" style="left:${x}%;top:${y}%" tabindex="-1" aria-hidden="true"></button>`).join('')}</div><ul>${points.map(([, , t, d], i) => `<li><button type="button" class="item" data-p="${n}-${i}" aria-pressed="${!i}"><b>${t}</b><span>${d}</span></button></li>`).join('')}</ul></div>`;
 const faqSection = faq => faq.length ? `<section class="faq" id="questions"><h2>Questions</h2><div>${faq.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>` : '';
 
 const pages = makePages({c, u, gbp, img, priceTable});
@@ -113,7 +127,7 @@ cpSync(join(root, 'src/assets'), join(out, 'assets'), {recursive: true});
 for (const f of ['style.css', 'app.js', ...(c.analytics ? ['consent.js'] : [])]) cpSync(join(root, 'src', f), join(out, f));
 const put = (f, s) => writeFileSync(join(out, f), s);
 const hp = {slug: '', title: `${c.name}: digital lecterns to buy or hire, built in the UK`, desc: `Digital lecterns with a full-height front screen, built to order in the UK. From ${gbp(c.base)} ex VAT or ${gbp(c.hire)} a day to hire. Choose options and order online.`, faq: homeFaq(c)};
-put('index.html', shell(hp, home({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq: hp.faq})));
+put('index.html', shell(hp, home({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq: hp.faq, closer, spots})));
 for (const p of pages) put(p.slug + '.html', shell(p, inner(p)));
 put('404.html', shell({slug: '', noindex: true, title: 'Page not found', desc: 'That page does not exist.'}, inner({noindex: true, h1: "We can't find that page", lead: 'It may have moved. The order form and prices are a click away.', cta: 'buy'})));
 if (!preview) {
