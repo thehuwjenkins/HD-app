@@ -41,7 +41,7 @@ const closer = [
 const spots = ({img: [f, w, h, alt], points}, n) => `<div class="spots"><div class="pic"><img src="${asset(f)}" width="${w}" height="${h}" loading="lazy" alt="${esc(alt)}">${points.map(([x, y], i) => `<button type="button" class="dot" data-p="${n}-${i}" style="left:${x}%;top:${y}%" tabindex="-1" aria-hidden="true"></button>`).join('')}</div><ul>${points.map(([, , t, d], i) => `<li><button type="button" class="item" data-p="${n}-${i}" aria-pressed="${!i}"><b>${t}</b><span>${d}</span></button></li>`).join('')}</ul></div>`;
 const faqSection = faq => faq.length ? `<section class="faq" id="questions"><h2>Questions</h2><div>${faq.map(([q, a], i) => `<details${i ? '' : ' open'}><summary>${q}</summary><p>${a}</p></details>`).join('')}</div></section>` : '';
 
-const pages = makePages({c, u, gbp, img, priceTable});
+const pages = makePages({c, u, gbp, img, priceTable, asset});
 const org = {'@type': 'Organization', '@id': c.domain + '/#org', name: c.name, url: c.domain + '/', logo: c.domain + '/assets/apple-touch-icon.png', email: c.email, telephone: c.phoneLink, parentOrganization: {'@type': 'Organization', name: 'HD Events', url: 'https://www.hd-events.co.uk/'}};
 const faqLd = faq => faq.length ? [{'@type': 'FAQPage', mainEntity: faq.map(([q, a]) => ({'@type': 'Question', name: q, acceptedAnswer: {'@type': 'Answer', text: a}}))}] : [];
 const ld = p => {
@@ -104,7 +104,7 @@ ${main}
   <p class="fine"><a href="mailto:${c.email}">${c.email}</a> <a href="tel:${c.phoneLink}">${c.phone}</a>${c.analytics ? ' <button id="cookieSettings" type="button">Cookie settings</button>' : ''}</p>
 </footer>
 ${c.analytics ? '<div id="cookies" role="region" aria-label="Cookies" hidden><p>Can we use Google Analytics cookies to see how the site is used?</p><button class="btn small" id="cookieYes">Accept</button><button class="btn small line" id="cookieNo">Decline</button></div>\n' : ''}<script>window.SHOP = ${JSON.stringify({name: c.name, endpoint: c.orders, email: c.email, analytics: c.analytics}).replace(/</g, '\\u003c')};</script>
-${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug === '' && !p.noindex ? `<script src="${ver('app.js')}"></script>\n` : ''}</body>
+${c.analytics ? `<script src="${ver('consent.js')}"></script>\n` : ''}${p.slug === '' && !p.noindex ? `<script src="${ver('app.js')}"></script>\n` : ''}${p.spin ? `<script src="${ver('spin.js')}"></script>\n` : ''}</body>
 </html>
 `;
 
@@ -124,7 +124,7 @@ ${p.cta ? `<section class="end"><h2>${CTA[p.cta][2]}</h2><a class="btn" href="${
 rmSync(out, {recursive: true, force: true});
 mkdirSync(out, {recursive: true});
 cpSync(join(root, 'src/assets'), join(out, 'assets'), {recursive: true});
-for (const f of ['style.css', 'app.js', ...(c.analytics ? ['consent.js'] : [])]) cpSync(join(root, 'src', f), join(out, f));
+for (const f of ['style.css', 'app.js', 'spin.js', ...(c.analytics ? ['consent.js'] : [])]) cpSync(join(root, 'src', f), join(out, f));
 const put = (f, s) => writeFileSync(join(out, f), s);
 const hp = {slug: '', title: `${c.name}: digital lecterns to buy or hire, built in the UK`, desc: `Digital lecterns with a full-height front screen, built to order in the UK. From ${gbp(c.base)} ex VAT or ${gbp(c.hire)} a day to hire. Choose options and order online.`, faq: homeFaq(c)};
 put('index.html', shell(hp, home({c, u, asset, gbp, options, optionGroup, standard, faqSection, homeFaq: hp.faq, closer, spots})));

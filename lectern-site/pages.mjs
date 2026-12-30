@@ -9,7 +9,7 @@ export const homeFaq = c => [
   ['Do you install as well as deliver?', 'Yes, across the UK, including London.']
 ];
 
-export default ({c, u, gbp, img, priceTable}) => [
+export default ({c, u, gbp, img, priceTable, asset}) => [
 {
   slug: 'digital-lectern-hire', nav: 'Hire', type: 'hire',
   title: `Digital lectern hire from ${gbp(c.hire)} a day, UK-wide`,
@@ -104,8 +104,13 @@ export default ({c, u, gbp, img, priceTable}) => [
   desc: 'Comfort monitors, screens in cabinets and custom digital boxes for AV companies, venues and events. Tell us what you need and we will price it.',
   h1: 'Custom digital builds',
   lead: "If it needs a screen, a cabinet and tidy connections, we can look at building it. Tell us the job it has to do and we'll tell you whether we can make it, and for how much.",
-  cta: 'custom', photo: ['lectern-top-monitor.webp', 738, 922, 'Comfort monitor built into the top of a digital lectern'],
-  body: `<h2>Things we can price for you</h2>
+  cta: 'custom', spin: true, photo: ['comfort-monitor.webp', 1920, 1080, 'Design for a wedge-shaped comfort monitor showing slides, notes and a countdown'],
+  body: `<h2>A comfort monitor that looks at home on stage</h2>
+<p>The shape of a floor wedge, with a screen where the grille would be. The speaker looks down and sees the current slide, the next one, their notes and the time left. The curved sides stand proud of the glass to protect it.</p>
+<div class="spin" data-frames="36" data-src="${asset('spin/00.webp')}"><div class="turn"><img src="${asset('spin/00.webp')}" width="960" height="720" draggable="false" alt="Wedge comfort monitor with a flat screen between curved black sides, and power, network, HDMI and XLR connectors on the back"></div>
+<label>Drag the picture or use the slider to turn it<input type="range" min="0" max="35" value="0"></label></div>
+<p class="note">This is a computer-generated design, not a photo. We'd agree the size, screen and connections with you before building one.</p>
+<h2>Things we can price for you</h2>
 <ul><li><b>Comfort monitors.</b> A screen for the speaker or performer, in a cabinet that suits your stage.</li><li><b>Screens in cabinets.</b> A display built into a plinth, counter or stand for branding or information.</li><li><b>Connection and control boxes.</b> Your video, audio and power connectors on one tidy panel.</li><li><b>Changes to a lectern.</b> A different finish, layout or set of connections from our standard build.</li></ul>
 <h2>What we need to know</h2>
 <ul><li>What it's for and where it will be used</li><li>Rough size, and the screen size if you know it</li><li>What plugs into it</li><li>Whether it stays put or travels</li><li>Any date you're working to</li></ul>

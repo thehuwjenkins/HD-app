@@ -137,6 +137,9 @@ footer nav{display:block;margin:0}footer nav h2{font-size:16px;letter-spacing:0;
 .fine{margin-top:32px;padding-top:18px;border-top:1px solid var(--line)}.fine a{margin-right:24px}
 .fine button{background:none;border:0;padding:4px 0;color:inherit;font:inherit;text-decoration:underline;cursor:pointer}
 #cookies{position:fixed;inset:auto 16px 16px;z-index:8;display:flex;flex-wrap:wrap;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--edge);border-radius:6px;padding:16px 20px}#cookies p{margin:0 auto 0 0}
+/* Turning product picture */
+.spin{margin:28px 0 12px}.turn{cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none;background:#fff;border:1px solid var(--line);border-radius:6px;overflow:hidden}.turn:active{cursor:grabbing}
+.turn img{display:block;width:100%;height:auto;pointer-events:none}.spin label{display:block;margin-top:12px;text-align:center}.spin input[type=range]{display:block;width:min(100%,420px);min-height:44px;margin:0 auto;padding:0;border:0;background:none;accent-color:var(--purple);cursor:pointer}
 /* Interactive photos */
 .live{position:relative;overflow:hidden;min-height:560px;max-height:900px}
 .live>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 42%}
