@@ -1,5 +1,5 @@
 // Server-built pages: the crew portal and the one-off "move to tables" screen.
-import {stageOf} from '../public/app/stock.js';
+import {stageOf,jobPhases,crewTimes,phaseWhen,PHASES} from '../public/app/stock.js';
 export function escapeText(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 const shell=(title,body)=>'<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+title+'</title><style>body{background:#050609;color:#f2f2f0;font:17px \"DM Sans\",Arial,sans-serif;max-width:760px;margin:3rem auto;padding:1rem}img{width:160px}article{background:#0c0d14;border:1px solid #ffffff1c;padding:1rem 1.5rem;margin:1rem 0;border-radius:12px}a{color:#8fc5ff}table{border-collapse:collapse;width:100%}td,th{padding:6px 10px;border-bottom:1px solid #2a3b54;text-align:left}button{font:inherit;background:#f2f2f0;color:#050609;border:0;border-radius:999px;padding:16px 28px;font-weight:700;cursor:pointer}.bad{color:#ffbb9f}.good{color:#9de4bf}</style></head><body><img alt="HD Events" src="/logo.png">'+body+'</body></html>';
 
@@ -8,7 +8,7 @@ export function crewJobs(state,email){
   const ids=new Set(state.staff.filter(s=>String(s.email||'').trim().toLowerCase()===email).map(s=>String(s.id)));
   // On the job as its staff member, or by accepting a crew invite.
   const accepted=new Set((state.crewInvites||[]).filter(i=>ids.has(String(i.staffId))&&i.status==='Accepted').map(i=>String(i.jobId)));
-  return state.jobs.filter(j=>ids.has(String(j.staffId))||accepted.has(String(j.id))).map(j=>({id:j.id,title:j.title,venue:j.venue,start:j.start,end:j.end,load:j.load,stage:stageOf(j),
+  return state.jobs.filter(j=>ids.has(String(j.staffId))||accepted.has(String(j.id))).map(j=>({id:j.id,title:j.title,venue:j.venue,start:j.start,end:j.end,load:j.load,phases:j.phases,stage:stageOf(j),
     items:[...new Set((j.kit||[]).filter(k=>k.category!=='Labour / Crew').map(k=>k.item))]}));
 }
 const ukToday=()=>new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/London'}).format(new Date()); // YYYY-MM-DD
@@ -27,13 +27,21 @@ function crewTools(j,reports){
     +'<h3>Receipts and venue photos</h3>'+f('photo','<label>Receipts (choose as many as you like)<input type="file" name="receipts" accept="image/*" multiple></label><label>Venue photos (choose as many as you like)<input type="file" name="venue" accept="image/*" multiple></label><label>Note (optional)<input name="note" maxlength="300" placeholder="e.g. Fuel and parking receipts, or best shots of the stage"></label><button>Upload photos</button>',true)
     +(list?'<h3>What you have sent</h3>'+list:'')+'</details>';
 }
+// Call time, show start and load-out, then every phase if there's more to know.
+function crewSchedule(j){
+  const key=crewTimes(j),all=jobPhases(j),name=Object.fromEntries(PHASES);
+  if(!all.length)return '';
+  const row=(l,t)=>'<b>'+escapeText(l)+':</b> '+escapeText(t);
+  const until=p=>!p.end||p.end===p.start?'':' – '+(p.end.slice(0,10)===p.start.slice(0,10)?p.end.slice(11):phaseWhen(p.end));
+  return '<p class="sched">'+key.map(t=>row(t.label,phaseWhen(t.at))).join('<br>')+'</p><details class="tools"><summary>All times</summary><p>'+all.map(p=>row(name[p.type],phaseWhen(p.start)+until(p))).join('<br>')+'</p></details>';
+}
 function crewCard(j,reports=[]){
   const [label,cls]=STATUS[j.stage];
   const when=day(j.start)?fmt(j.start,{weekday:'long',day:'numeric',month:'long'})+(time(j.start)?' from '+time(j.start):''):'Date to be confirmed';
   const until=day(j.end)&&day(j.end)!==day(j.start)?'Until '+fmt(j.end,{weekday:'short',day:'numeric',month:'short'})+(time(j.end)?' '+time(j.end):''):(time(j.end)?'Until '+time(j.end):'');
   const box=day(j.start)?'<div class="date"><b>'+Number(day(j.start).slice(8))+'</b><span>'+fmt(j.start,{month:'short'})+'</span></div>':'<div class="date"><b>?</b></div>';
   const maps=j.venue?' · <a href="https://www.google.com/maps/search/?api=1&amp;query='+encodeURIComponent(j.venue)+'" target="_blank" rel="noopener">Map</a>':'';
-  return '<article id="job-'+j.id+'">'+box+'<div class="body"><span class="status '+cls+'">'+label+'</span><h2>'+escapeText(j.title)+'</h2><p>'+escapeText(when)+(until?'<br>'+escapeText(until):'')+'</p>'+(j.venue?'<p>'+escapeText(j.venue)+maps+'</p>':'')+(j.load?'<p class="sched">'+escapeText(j.load)+'</p>':'')+crewTools(j,reports)+'</div></article>';
+  return '<article id="job-'+j.id+'">'+box+'<div class="body"><span class="status '+cls+'">'+label+'</span><h2>'+escapeText(j.title)+'</h2><p>'+escapeText(when)+(until?'<br>'+escapeText(until):'')+'</p>'+(j.venue?'<p>'+escapeText(j.venue)+maps+'</p>':'')+crewSchedule(j)+(j.load?'<p class="sched">'+escapeText(j.load)+'</p>':'')+crewTools(j,reports)+'</div></article>';
 }
 // Invitations waiting for a reply: job details, fee, and Accept / Decline.
 function crewInvites(state,email){
@@ -45,7 +53,7 @@ function crewInvites(state,email){
     const j=state.jobs.find(x=>String(x.id)===String(i.jobId));if(!j)return '';
     const when=day(j.start)?fmt(j.start,{weekday:'long',day:'numeric',month:'long'})+(time(j.start)?' from '+time(j.start):''):'Date to be confirmed';
     const f=(answer,label,cls)=>'<form method="post" action="/api/crew/invite"><input type="hidden" name="inviteId" value="'+escapeText(i.id)+'"><input type="hidden" name="answer" value="'+answer+'"><button class="'+cls+'">'+label+'</button></form>';
-    return '<article class="invite"><div class="body"><span class="status prov">Invitation</span><h2>'+escapeText(j.title)+'</h2><p>'+escapeText(when)+'</p>'+(j.venue?'<p>'+escapeText(j.venue)+'</p>':'')+(j.load?'<p class="sched">'+escapeText(j.load)+'</p>':'')
+    return '<article class="invite"><div class="body"><span class="status prov">Invitation</span><h2>'+escapeText(j.title)+'</h2><p>'+escapeText(when)+'</p>'+(j.venue?'<p>'+escapeText(j.venue)+'</p>':'')+crewSchedule(j)+(j.load?'<p class="sched">'+escapeText(j.load)+'</p>':'')
       +(i.requirements?'<p><b>What we need:</b> '+escapeText(i.requirements)+'</p>':'')+'<p><b>Fee for the whole job:</b> '+money(i.fee)+'</p><div class="answer">'+f('accept','Accept job','yes')+f('decline','Decline','no')+'</div></div></article>';
   }).join('');
 }

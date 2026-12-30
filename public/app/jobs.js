@@ -71,7 +71,8 @@ function jobEditor() {
     <label><span class="muted">Stage</span><select class="field" name="stage">${STAGES.map((v) => `<option value="${v}" ${v === stageOf(j) ? "selected" : ""}>${STAGE_LABELS[v]}</option>`).join("")}</select><span class="hint">Booked and Out on hire reserve the kit.</span></label>
     <label><span class="muted">Contract the client signs</span><select class="field" name="terms">${[["hire", "Terms of Hire"], ["install", "Installation Agreement"], ["none", "No contract"]].map(([v, l]) => `<option value="${v}" ${v === (j.terms || "hire") ? "selected" : ""}>${l}</option>`).join("")}</select>${j.termsAgreed ? `<span class="hint">Signed by ${esc(j.termsAgreed.name)} · <a href="/q/${esc(j.quoteToken)}/terms" target="_blank" rel="noopener">view</a></span>` : ""}</label>
     <label><span class="muted">Lead crew member</span><select class="field" name="staffId"><option value="">Select staff</option>${db.staff.map((m) => `<option value="${m.id}" ${String(m.id) === String(j.staffId) ? "selected" : ""}>${esc(m.name)}</option>`).join("")}</select></label>
-    <label><span class="muted">Load-in / show schedule</span><input class="field" name="load" value="${esc(j.load || "")}"></label>
+    <label><span class="muted">Schedule notes</span><input class="field" name="load" value="${esc(j.load || "")}" placeholder="e.g. Loading bay shuts at 6pm"></label>
+    ${phaseEditor(j)}
     <label class="jw-wide"><span class="muted">Crew / technical notes (the client doesn't see these)</span><textarea class="field" name="notes" rows="2">${esc(j.notes || "")}</textarea></label>
     <label class="jw-wide"><span class="muted">Note to client (shown on the quote)</span><textarea class="field" name="clientNote" rows="3" maxlength="2000">${esc(j.clientNote || "")}</textarea></label>
   </section></details>
@@ -527,12 +528,63 @@ function cancelEdit() {
   render();
   window.scrollTo(0, 0);
 }
+// ---------- Times: setup, show and take down, with the rest under "More phases" ----------
+function phaseRow(type, p = {}, extra = false) {
+  const label = PHASES.find(([k]) => k === type)[1];
+  const at = (which) => `<input class="field" type="datetime-local" data-at="${which}" value="${esc(p[which] || "")}" aria-label="${label} ${which === "start" ? "starts" : "ends"}" ${which === "start" ? "onchange=\"phaseStarted(this)\"" : ""}>`;
+  return `<div class="phase-row" data-phase="${type}"><b>${label}</b>${at("start")}<span class="muted">to</span>${at("end")}${extra ? `<button type="button" class="kit-x" onclick="this.parentElement.remove()" aria-label="Remove this ${label.toLowerCase()} time">×</button>` : `<button type="button" class="btn small ghost" onclick="this.closest('.phase-row').insertAdjacentHTML('afterend',phaseRow('${type}',{},true))" aria-label="Add another ${label.toLowerCase()} time">+ Another</button>`}</div>`;
+}
+function phaseEditor(j) {
+  const rows = (type) => { const l = jobPhases(j).filter((p) => p.type === type); return (l.length ? l : [{}]).map((p, n) => phaseRow(type, p, n > 0)).join(""); };
+  const more = PHASES.map(([k]) => k).filter((k) => !MAIN_PHASES.includes(k));
+  return `<div class="jw-wide phase-editor" id="phaseEditor"><span class="muted">Times</span>${MAIN_PHASES.map(rows).join("")}<details ${(j.phases || []).some((p) => more.includes(p.type)) ? "open" : ""}><summary>More phases: prep, load, delivery, collection, unload, de-prep</summary>${more.map(rows).join("")}</details><span class="hint">Crew see these on their jobs page and in their calendar invitation. If a time falls outside the job's dates, the dates stretch to fit.</span></div>`;
+}
+// Choosing a start fills in the same day for the end, so only the time needs changing.
+function phaseStarted(input) {
+  const end = input.parentElement.querySelector("[data-at=end]");
+  if (/^2\d{3}-/.test(input.value) && (!end.value || end.value < input.value)) end.value = input.value;
+}
+// The times in the form, or null (after saying why) when one doesn't make sense.
+function readPhases() {
+  const out = [];
+  for (const row of document.querySelectorAll("#phaseEditor .phase-row")) {
+    const start = row.querySelector("[data-at=start]").value, end = row.querySelector("[data-at=end]").value, label = row.querySelector("b").textContent;
+    if (!start && !end) continue;
+    const bad = !start ? `Add a start time for ${label}.` : end && end < start ? `${label} ends before it starts.` : "";
+    if (bad) {
+      row.closest(".jw-detailbox").open = true;
+      row.scrollIntoView({ block: "center" });
+      alert(bad);
+      return null;
+    }
+    out.push({ type: row.dataset.phase, start, end });
+  }
+  return jobPhases({ phases: out });
+}
+// When the job is moved to new dates but its times were left alone, offer to move the times too.
+function phasesFollowDates(d, before) {
+  if (!d.phases.length || !before?.start || !d.start || JSON.stringify(d.phases) !== JSON.stringify(jobPhases(before))) return d.phases;
+  const gap = (a, b) => Math.round((dayMs(a.slice(0, 10)) - dayMs(b.slice(0, 10))) / DAY);
+  const days = gap(d.start, before.start), fit = datesWithPhases(d);
+  if (!days || (fit.start === d.start && fit.end === d.end && gap(d.end || d.start, before.end || before.start) !== days)) return d.phases;
+  return confirm(`You moved the job by ${Math.abs(days)} day${Math.abs(days) === 1 ? "" : "s"}. Move its setup, show and other times by the same amount?`) ? movePhases(d.phases, days) : d.phases;
+}
 function saveJob(e) {
   e.preventDefault();
   let d = data(e);
   const vehicleIds = Object.keys(d).filter((k) => k.startsWith("vehicle_")).map((k) => Number(k.slice(8)));
   for (const k of Object.keys(d)) if (k.startsWith("vehicle_")) delete d[k];
   d.vehicleIds = vehicleIds;
+  const before = db.jobs.find((x) => x.id === editingJob);
+  d.phases = readPhases();
+  if (!d.phases) return;
+  d.phases = phasesFollowDates(d, before);
+  // Kit is held for the whole job, so its dates stretch to take in every phase.
+  const fitted = datesWithPhases(d);
+  const stretched = (d.start && fitted.start !== d.start) || (d.end && fitted.end !== d.end);
+  if (!d.start || !d.end || d.end >= d.start) Object.assign(d, fitted);
+  if (!d.phases.length) d.phases = undefined;
+  if (stretched) setTimeout(() => toast(`Saved. The job's dates now cover all its times: ${esc(fmtRange(d))}.`), 60);
   if (d.start && d.end && d.end < d.start) {
     alert("Return date must be on or after allocation start");
     return;
@@ -655,7 +707,7 @@ function duplicateJob(id) {
   let j = db.jobs.find((j) => j.id === id);
   if (!j) return;
   // A fresh enquiry: same kit and details, but none of the original's quote, acceptance or invoice.
-  const { pickPrintedAt, lostAt, clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
+  const { phases, pickPrintedAt, lostAt, clientNote, docs, files, parentJobId, quoteName, quoteToken, quoteSentAt, acceptedAt, acceptedBy, acceptedVia, needsBooking, autoEmail, invoiceNo, invoiceDate, invoiceSentAt, hiredOutAt, returnedAt, invoicedAt, paidAt, movements, payments, cardSessions, termsAgreed, quoteNo, ...rest } = j;
   let copy = {
     ...rest,
     booking: "Draft",

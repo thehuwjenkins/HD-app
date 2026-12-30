@@ -79,7 +79,7 @@ function overview() {
   const f = overviewFacts();
   const [title, detail, label, action] = nextAction(f);
   const jobRow = (j) =>
-    `<div class="line home-job"><div class="job-line">${dateBox(jobDays(j)?.[0])}<div><a href="#" class="job-title" onclick="openJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="muted">${esc(fmtRange(j))}${j.venue ? " · " + esc(j.venue) : ""}</div></div></div>${stageTag(j)}</div>`;
+    `<div class="line home-job"><div class="job-line">${dateBox(jobDays(j)?.[0])}<div><a href="#" class="job-title" onclick="openJob(${j.id});return false"><b>${esc(j.title)}</b></a><div class="muted">${esc(fmtRange(j))}${j.venue ? " · " + esc(j.venue) : ""}</div>${phaseChips(phasesOn(j, f.today))}</div></div>${stageTag(j)}</div>`;
   const list = (jobs) => jobs.slice(0, 8).map(jobRow).join("") + (jobs.length > 8 ? `<p class="hint">and ${jobs.length - 8} more</p>` : "");
   const on = f.thisWeek.filter((j) => !j.lostAt && !j.invoiceOnly), today = on.filter((j) => overlaps(j, f.today, f.today)), rest = on.filter((j) => !today.includes(j));
   const next = f.nextWeek.filter((j) => !j.lostAt && !j.invoiceOnly).length;

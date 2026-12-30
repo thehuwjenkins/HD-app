@@ -3,7 +3,7 @@
 // written when something on it changes (time, venue, title, crew), so crew get an update email only then.
 import {accessToken, getRow, SCOPES} from './google.js';
 import {loadState} from './store.js';
-import {stageOf} from '../public/app/stock.js';
+import {stageOf, crewTimesText} from '../public/app/stock.js';
 
 const API = 'https://www.googleapis.com/calendar/v3/calendars/primary/events';
 const BOOKED = ['booked', 'out', 'returned', 'invoiced'];
@@ -37,7 +37,7 @@ export function eventFor(job, state, origin = 'https://hq.hd-events.co.uk', toda
   return {
     summary: job.title + (job.client ? ' · ' + job.client : ''),
     location: job.venue || '',
-    description: [job.client && 'Client: ' + job.client, job.venue && 'Venue: ' + job.venue, crew.length && 'Crew: ' + crew.map((p) => p.name || p.email).join(', '), 'Open in HQ: ' + origin + '/#Pipeline'].filter(Boolean).join('\n'),
+    description: [job.client && 'Client: ' + job.client, job.venue && 'Venue: ' + job.venue, crewTimesText(job), crew.length && 'Crew: ' + crew.map((p) => p.name || p.email).join(', '), 'Open in HQ: ' + origin + '/#Pipeline'].filter(Boolean).join('\n'),
     start, end,
     attendees: emails.map((email) => ({email})),
     extendedProperties: {private: {hqJob: String(job.id)}},

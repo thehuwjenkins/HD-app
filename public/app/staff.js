@@ -133,7 +133,7 @@ function openInviteEmail(id) {
   const m = db.staff.find((x) => String(x.id) === String(i.staffId));
   if (!m?.email) return alert(`${m?.name || "This person"} has no email address. Add one under Staff first: they sign in with it to accept.`);
   const co = db.company?.name || "HD Events";
-  const body = `Hi ${m.name.split(" ")[0]},\n\nWould you like to work on ${j.title}?\n\nWhen: ${fmtRange(j)}${j.venue ? "\nWhere: " + j.venue : ""}${j.load ? "\nSchedule: " + j.load : ""}${i.requirements ? "\nWhat we need: " + i.requirements : ""}\nFee for the whole job: ${"£" + (Number(i.fee) || 0).toFixed(2)}\n\nTo accept or decline, sign in at ${location.origin} with this email address (${m.email}). You'll be sent a code to sign in, then the invite is at the top of your jobs.\n\nThanks,\n${co}`;
+  const body = `Hi ${m.name.split(" ")[0]},\n\nWould you like to work on ${j.title}?\n\nWhen: ${fmtRange(j)}${j.venue ? "\nWhere: " + j.venue : ""}${crewTimesText(j) ? "\n" + crewTimesText(j) : ""}${j.load ? "\nSchedule: " + j.load : ""}${i.requirements ? "\nWhat we need: " + i.requirements : ""}\nFee for the whole job: ${"£" + (Number(i.fee) || 0).toFixed(2)}\n\nTo accept or decline, sign in at ${location.origin} with this email address (${m.email}). You'll be sent a code to sign in, then the invite is at the top of your jobs.\n\nThanks,\n${co}`;
   document.getElementById("inviteEmail")?.remove();
   const root = document.createElement("div");
   root.className = "modal";
@@ -193,7 +193,7 @@ function previewCrewInvite(id) {
       " to " +
       esc(j.end) +
       "<br><b>Schedule:</b> " +
-      esc(j.load || "To be confirmed") +
+      esc([crewTimesText(j).replaceAll("\n", ", "), j.load].filter(Boolean).join(". ") || "To be confirmed") +
       "<br><b>Requirements:</b> " +
       esc(i.requirements || "To be confirmed") +
       "</p><h2>Fixed fee for entire job: " +

@@ -202,6 +202,7 @@ function editPlanDetails() {
       else if (String(job.start).slice(0, 10) === before.eventDate) {
         job.start = date + t(job.start);
         if (job.end) job.end = addDays(String(job.end).slice(0, 10), shift) + t(job.end);
+        if (job.phases) job.phases = movePhases(job.phases, shift);
       }
     }
   }

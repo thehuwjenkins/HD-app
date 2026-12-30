@@ -231,6 +231,14 @@ export function validate(state) {
   }
   for(const job of state.jobs){
     if(job.docs!==undefined)validateJobDocs(job);
+    if(job.phases!==undefined){
+      if(!Array.isArray(job.phases)||job.phases.length>60)throw Error(String(job.title)+' — invalid times');
+      for(const p of job.phases){
+        const name=PHASE_NAME[p?.type];
+        if(!name||!PHASE_AT.test(p.start)||(p.end&&!PHASE_AT.test(p.end)))throw Error(String(job.title)+' — invalid times');
+        if(p.end&&p.end<p.start)throw Error(String(job.title)+' — '+name+' ends before it starts');
+      }
+    }
     if(job.files!==undefined&&(!Array.isArray(job.files)||job.files.some(f=>!f||typeof f.name!=='string'||!/^\/files\/plan\/[0-9a-f]{64}\.[a-z]+$/.test(f.url))))throw Error(String(job.title)+' — invalid file');
     if(job.parentJobId!==undefined&&(!Number.isSafeInteger(job.parentJobId)||job.parentJobId===job.id))throw Error(String(job.title)+' — invalid main job');
     if(job.payments!==undefined){
@@ -535,6 +543,47 @@ export function pickLines(kit=[]){
   }
   return [...rows.values()].map(r=>({...r,from:[...r.from].map(([where,qty])=>({where,qty}))}));
 }
+// ---------- Job phases ----------
+// A job's times: [{type, start, end}], local times as "YYYY-MM-DDTHH:MM". end is '' when only a start is known.
+// A type can appear more than once (a show on two nights).
+export const PHASES=[['prep','Prep'],['load','Load'],['delivery','Delivery'],['setup','Setup'],['show','Show'],['takedown','Take down'],['collection','Collection'],['unload','Unload'],['deprep','De-prep']];
+export const MAIN_PHASES=['setup','show','takedown'];
+const PHASE_NAME=Object.fromEntries(PHASES), PHASE_AT=/^\d{4}-\d\d-\d\dT\d\d:\d\d$/;
+export const jobPhases=(job)=>[...(job?.phases||[])].sort((a,b)=>a.start.localeCompare(b.start)||PHASES.findIndex(p=>p[0]===a.type)-PHASES.findIndex(p=>p[0]===b.type));
+const dayShift=(at,n)=>at?new Date(Date.parse(at.slice(0,10)+'T00:00:00Z')+n*86400000).toISOString().slice(0,10)+at.slice(10):at;
+export const movePhases=(phases,days)=>(phases||[]).map(p=>({...p,start:dayShift(p.start,days),end:dayShift(p.end,days)}));
+// What's happening on one day: [{type, label, time, start}], in time order.
+export function phasesOn(job,day){
+  return jobPhases(job).filter(p=>p.start.slice(0,10)<=day&&phaseLastDay(p)>=day).map(p=>{
+    const first=p.start.slice(0,10)===day,last=phaseLastDay(p)===day,to=p.end&&p.end!==p.start?p.end.slice(11):'';
+    const time=first&&last?p.start.slice(11)+(to?'–'+to:''):first?'from '+p.start.slice(11):last?(to==='00:00'?'all day':'until '+to):'all day';
+    return {type:p.type,label:PHASE_NAME[p.type],time,start:first?p.start.slice(11):'00:00'};
+  });
+}
+// A phase that ends at midnight belongs to the day before.
+function phaseLastDay(p){
+  if(!p.end||p.end<=p.start)return p.start.slice(0,10);
+  return p.end.slice(11)==='00:00'?dayShift(p.end,-1).slice(0,10):p.end.slice(0,10);
+}
+// The job's dates stretched to take in every phase: {start, end}, unchanged when they already fit.
+export function datesWithPhases(job){
+  let start=job.start||'',end=job.end||'';
+  for(const p of job.phases||[]){
+    const to=p.end||p.start;
+    if(!start||p.start<(start.length===10?start+'T00:00':start))start=p.start;
+    if(!end||to>(end.length===10?end+'T23:59':end))end=to;
+  }
+  return {start,end};
+}
+// The three times crew need: when to arrive, when the show starts and when the load-out begins.
+export function crewTimes(job){
+  const list=jobPhases(job),first=t=>list.find(p=>p.type===t)?.start||'';
+  const call=first('setup')||first('delivery')||first('show');
+  const out=list.filter(p=>p.type==='takedown').pop()?.start||'';
+  return [['Call time',call],['Show starts',first('show')],['Load-out',out]].filter(([,at])=>at).map(([label,at])=>({label,at}));
+}
+export const phaseWhen=(at)=>new Date(at.slice(0,10)+'T00:00:00Z').toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',timeZone:'UTC'})+' '+at.slice(11);
+export const crewTimesText=(job)=>crewTimes(job).map(t=>t.label+': '+phaseWhen(t.at)).join('\n');
 // ---------- Payments ----------
 // Card payments go through Stripe. UK law bans adding a card fee for consumers (and for most cards a
 // business pays with), so the fee is only added for business clients (a company name on the client),
@@ -639,4 +688,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
