@@ -77,6 +77,7 @@ function save() {
     })
     .catch((err) => {
       failed = true;
+      hqWarn("Changes not saved", err.message);
       alert("Changes were not saved. " + err.message);
       location.reload();
     })

@@ -67,3 +67,37 @@ function removePayment(id, i) {
   render();
   openPayments(id);
 }
+
+// ---------- Money view (Jobs › Money): every invoice in one place ----------
+// Each job's invoice is in one list only: to send, unpaid or paid. Jobs that didn't go ahead stay out of the first two.
+function moneyLists() {
+  const today = todayKey(), sum = (l, f) => l.reduce((s, x) => s + x.ps[f], 0);
+  const all = db.jobs.map((j) => ({ j, ps: payStatus(j) }));
+  const toSend = all.filter((x) => invoiceToSend(x.j) && !x.ps.fully).sort((a, b) => (a.j.start || "9999").localeCompare(b.j.start || "9999"));
+  const unpaid = all.filter((x) => x.j.invoiceSentAt && !x.j.lostAt && !x.ps.fully && x.ps.due > 0).sort((a, b) => (a.ps.nextDue?.date || "9999").localeCompare(b.ps.nextDue?.date || "9999"));
+  const paid = all.filter((x) => x.ps.fully && x.ps.total > 0).sort((a, b) => (b.j.paidAt || "").localeCompare(a.j.paidAt || ""));
+  const stopped = all.filter((x) => x.j.lostAt && x.j.invoiceNo && !x.ps.fully);
+  return { today, sum, toSend, unpaid, paid, stopped, overdue: unpaid.filter((x) => (x.ps.nextDue?.date || "9999") < today) };
+}
+let moneyAllPaid = false;
+function moneyView() {
+  const m = moneyLists(), day = (s) => fmtDay(String(s).slice(0, 10), { day: "numeric", month: "short" });
+  const line = ({ j, ps }, amount, text, buttons) =>
+    `<div class="line money-row"><div><a href="#" onclick="openJob(${(parentJob(j) || j).id});return false"><b>${esc(j.title)}</b></a><div class="muted">${esc([j.invoiceNo || "No invoice number yet", j.client].filter(Boolean).join(" · "))}</div><div class="muted">${text}</div></div><div class="money-side"><b>${money(amount)}</b>${me.owner ? `<div class="toolbar">${buttons}</div>` : ""}</div></div>`;
+  const pay = (j) => `<button class="btn small secondary" onclick="openPayments(${j.id})">Payments</button>`;
+  const send = m.toSend.map((x) => line(x, x.ps.due, x.j.invoiceOnly ? "Invoice only" : esc(fmtRange(x.j)), `<button class="btn small" onclick="sendToClient(${x.j.id},'invoice')">Send invoice</button>`));
+  const owed = m.unpaid.map((x) => {
+    const n = x.ps.nextDue, late = n && n.date < m.today;
+    const what = !n ? "" : n.kind === "deposit" ? `Deposit ${money(n.amount)} ` : n.kind === "balance" ? "Balance " : "";
+    const when = !n ? "" : late ? `<span class="tag danger-tag">${what}overdue since ${day(n.date)}</span>` : `${what}${what ? "due" : "Due"} ${n.date === m.today ? "today" : "by " + day(n.date)}`;
+    return line(x, x.ps.due, `Sent ${day(x.j.invoiceSentAt)} · ${when}${x.ps.paid ? ` · ${money(x.ps.paid)} paid so far` : ""}`, (late || n?.date === m.today ? `<button class="btn small" onclick="sendToClient(${x.j.id},'reminder','${late ? "overdue" : "due"}')">Send reminder</button>` : "") + pay(x.j));
+  });
+  const max = moneyAllPaid ? m.paid.length : 10;
+  const paid = m.paid.slice(0, max).map((x) => line(x, x.ps.paid, (x.j.paidAt ? "Paid " + day(x.j.paidAt) : "Paid") + (x.ps.overpaid ? ` · <span class="tag danger-tag">Overpaid by ${money(x.ps.overpaid)}</span>` : ""), pay(x.j)));
+  const box = (id, title, list, total, empty, extra = "") => `<div class="panel" id="${id}"><div class="money-head"><h2>${title} <span class="muted">${list.length}</span></h2><b>${money(total)}</b></div>${list.join("") || `<p class="muted">${empty}</p>`}${extra}</div>`;
+  return (
+    box("moneySend", "To send", send, m.sum(m.toSend, "due"), "No invoices waiting to be sent.") +
+    box("moneyUnpaid", "Unpaid", owed, m.sum(m.unpaid, "due"), "Nothing owed on invoices you've sent.", m.stopped.length ? `<p class="hint">Not counted: ${m.stopped.map(({ j }) => `<a href="#" onclick="openJob(${(parentJob(j) || j).id});return false">${esc(j.invoiceNo)} ${esc(j.title)}</a>`).join(", ")}, marked as didn't go ahead.</p>` : "") +
+    box("moneyPaid", "Paid", paid, m.sum(m.paid, "paid"), "No invoices paid yet.", m.paid.length > max ? `<button class="btn small secondary" onclick="moneyAllPaid=true;render()">Show all ${m.paid.length}</button>` : "").replace(`<span class="muted">${paid.length}</span>`, `<span class="muted">${m.paid.length}</span>`)
+  );
+}

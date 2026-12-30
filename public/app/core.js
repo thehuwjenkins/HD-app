@@ -36,13 +36,24 @@ let activeClient = null;
 let editingJob = null;
 let draftKit = [];
 let tab = "Overview";
-// Navigation, grouped. [name]
-const navGroups = [
-  ["Work", [["Overview"], ["Events"], ["Pipeline"], ["Out & back"], ["Calendar"], ["Jobs"], ["Show Designer"], ["My Workday"]]],
-  ["Resources", [["Inventory"], ["Packages"], ["Cross-hire"], ["Staff"], ["Crew Portal"]]],
-  ["Business", [["CRM"], ["Projects"], ["Branding"], ["People & access"]]],
+// The menu: eight sections, each holding one or more pages shown as tabs. [section, [[page, tab label]]]
+// Page names are kept from before the menu was shortened, so links, access areas and "reopen where I left off" still work.
+const navSections = [
+  ["Home", [["Overview", "Overview"], ["My Workday", "My Workday"]]],
+  ["Calendar", [["Calendar", "Calendar"], ["Out & back", "Out & back"]]],
+  ["Jobs", [["Jobs", "List"], ["Pipeline", "Board"], ["Money", "Money"], ["Projects", "Projects"]]],
+  ["Clients", [["CRM", "Clients"]]],
+  ["Kit", [["Inventory", "Inventory"], ["Packages", "Packages"], ["Cross-hire", "Cross-hire"]]],
+  ["Crew", [["Staff", "Staff"], ["Crew Portal", "Crew preview"]]],
+  ["Events & design", [["Events", "Events"], ["Show Designer", "Show Designer"]]],
+  ["Settings", [["Branding", "Branding"], ["People & access", "People & access"], ["Backups & history", "Backups & history"]]],
 ];
-const tabs = navGroups.flatMap(([, items]) => items);
+const allPages = navSections.flatMap(([, items]) => items.map(([n]) => n));
+// The pages of a section this person can open. My Workday sits on Home for anyone who has the full Overview.
+const sectionPages = (items) => items.filter(([n]) => canSee(n) && !(n === "My Workday" && (me.owner || hasSection("jobs"))));
+const sectionOf = (page) => navSections.find(([, items]) => items.some(([n]) => n === (page === "Sign-ups" ? "Events" : page)));
+// What a page is called on screen, for "back" links.
+const pageLabel = (page) => (page === "Overview" ? "Home" : page === "Jobs" ? "All jobs" : page === "CRM" ? "Clients" : page === "Pipeline" ? "Board" : page);
 // Pages each area unlocks for team members (matches src/roles.js).
 const SECTION_PAGES = {
   overview: ["Overview"],
@@ -52,7 +63,7 @@ const SECTION_PAGES = {
   kit: ["Inventory", "Packages", "Cross-hire"],
   people: ["Staff", "Crew Portal", "CRM"],
 };
-const canSee = (page) => me.owner || (me.sections || []).some((s) => (SECTION_PAGES[s] || []).includes(page));
+const canSee = (page) => me.owner || (page === "Money" ? me.money && hasSection("jobs") : (me.sections || []).some((s) => (SECTION_PAGES[s] || []).includes(page)));
 const $ = (id) => document.getElementById(id);
 const esc = (x) =>
   String(x ?? "").replace(
@@ -66,7 +77,7 @@ const form = (fields, action, label) =>
   `<form class="form" onsubmit="${action}(event)">${fields.map((f) => `<label><div class="muted" style="margin-bottom:5px">${f.label}</div>${f.select ? `<select class="field" name="${f.name}">${f.select.map((v) => `<option>${esc(v)}</option>`).join("")}</select>` : `<input class="field" name="${f.name}" type="${f.type || "text"}" ${f.min !== undefined ? `min="${f.min}"` : ""} ${f.required === false ? "" : "required"} placeholder="${esc(f.placeholder || "")}" />`}</label>`).join("")}<div class="wide"><button class="btn" type="submit">${label}</button></div></form>`;
 const data = (e) => Object.fromEntries(new FormData(e.target));
 function go(name) {
-  // My Workday sits on the Overview for anyone who can see the Overview.
+  // My Workday sits on Home for anyone who has the full Overview.
   if (name === "My Workday" && canSee("Overview") && (me.owner || hasSection("jobs"))) return goWorkday();
   const moved = tab !== name;
   tab = name;
@@ -85,50 +96,61 @@ function goWorkday() {
   setTimeout(() => $("workday")?.scrollIntoView({ behavior: "smooth", block: "start" }), 30);
 }
 const pages = {
-  Overview: ["A clear picture of the business and the one thing to do next.", () => overview()],
-  "Events": ["Every event we're planning. Open one for its checklist, site map, creative, posters, safety documents and sign-ups.", () => planner()],
+  Overview: () => overview(),
+  Events: () => planner(),
   // Sign-ups now live inside each event (Events › the event › Sign-ups); old links land there.
-  "Sign-ups": ["People who registered interest.", () => ((plannerSignups = "beachfest"), planner())],
-  Pipeline: ["Every job from first enquiry to invoice. Move a job along as it progresses.", () => pipeline()],
-  "Out & back": ["What's going out and coming back, day by day, with late returns and a crew run sheet.", () => dayBoard()],
-  Calendar: ["Jobs, crew and kit by day.", () => calendar()],
-  Jobs: ["Create jobs, build the kit list and quote.", () => jobs()],
-  "Show Designer": ["Lighting looks and chases for QLC+, mixing desk channel lists, and stage plots drawn to scale.", () => showDesigner()],
-  // My Workday is a section of the Overview now; this page is kept for team members who only have tasks.
-  "My Workday": ["Keep the next action visible. Tick things off as you go.", () => workday()],
-  Inventory: ["Track stock and spot overlapping booking shortages.", () => inventory()],
-  Packages: ["Reusable equipment bundles.", () => packages()],
-  "Cross-hire": ["Kit you are short of, and what you plan to hire in.", () => crossHire()],
-  Staff: ["Crew and freelancers.", () => staff()],
-  "Crew Portal": ["Preview what each crew member sees.", () => crewPortal()],
-  CRM: ["Customer records, linked jobs and quotes.", () => crm()],
-  Projects: ["Group a piece of work: its client, jobs, event plans and invoices, including invoices without a job.", () => projects()],
-  Branding: ["Company details and logo for quotes and job sheets.", () => branding()],
-  "People & access": ["Who can sign in, and which parts of HQ each person can use.", () => peopleAccess()],
+  "Sign-ups": () => ((plannerSignups = "beachfest"), planner()),
+  Pipeline: () => pipeline(),
+  "Out & back": () => dayBoard(),
+  Calendar: () => calendar(),
+  Jobs: () => jobs(),
+  Money: () => moneyView(),
+  "Show Designer": () => showDesigner(),
+  // My Workday is part of Home now; this page is kept for team members who only have tasks.
+  "My Workday": () => workday(),
+  Inventory: () => inventory(),
+  Packages: () => packages(),
+  "Cross-hire": () => crossHire(),
+  Staff: () => staff(),
+  "Crew Portal": () => crewPortal(),
+  CRM: () => crm(),
+  Projects: () => projects(),
+  Branding: () => branding(),
+  "People & access": () => peopleAccess(),
+  "Backups & history": () => backupsPage(),
 };
 function render() {
   updateBrandMark();
   const shortCount = allShortages().length;
-  if (!canSee(tab)) tab = tabs.map(([n]) => n).find(canSee) || tab;
-  $("nav").innerHTML = navGroups
-    .map(([group, items]) => [group, items.filter(([n]) => canSee(n) && !(n === "My Workday" && (me.owner || hasSection("jobs"))))])
+  const badge = (n) => (n === "Cross-hire" && shortCount ? `<span class="count" title="Kit shortages">${shortCount}</span>` : "");
+  if (!canSee(tab)) tab = allPages.find(canSee) || tab;
+  const here = sectionOf(tab);
+  $("nav").innerHTML = navSections
+    .map(([name, items]) => [name, sectionPages(items)])
     .filter(([, items]) => items.length)
     .map(
-      ([group, items]) =>
-        `<div class="nav-group">${group}</div>` +
-        items
-          .map(
-            ([n]) =>
-              `<button class="nav ${n === tab ? "active" : ""}" ${n === tab ? 'aria-current="page"' : ""} onclick="navTo('${n}')">${n}${n === "Cross-hire" && shortCount ? `<span class="count">${shortCount}</span>` : ""}</button>`,
-          )
-          .join(""),
+      ([name, items]) =>
+        `<button class="nav ${name === here?.[0] ? "active" : ""}" ${name === here?.[0] ? 'aria-current="page"' : ""} onclick="navTo('${items[0][0]}')">${esc(name)}${items.map(([n]) => badge(n)).join("")}</button>`,
     )
     .join("");
-  const [description, view] = canSee(tab) ? pages[tab] || pages.Overview : ["You don't have access to any areas yet. Ask Huw.", () => ""];
-  $("heading").textContent = tab;
-  $("description").textContent = description;
-  $("content").innerHTML = view();
+  const ok = canSee(tab);
+  $("heading").textContent = ok ? here[0] : "HQ";
+  // Tabs for the section's pages. Inside a job they'd only be in the way.
+  const items = ok ? sectionPages(here[1]) : [];
+  const inJob = tab === "Jobs" && (openJobId || jobEditorOpen);
+  $("subnav").innerHTML =
+    items.length > 1 && !inJob
+      ? items.map(([n, label]) => `<button class="${n === tab ? "active" : ""}" ${n === tab ? 'aria-current="page"' : ""} onclick="navTo('${n}')">${esc(label)}${badge(n)}</button>`).join("")
+      : "";
+  $("content").innerHTML = ok ? (pages[tab] || pages.Overview)() : '<p class="empty">You don\'t have access to any areas yet. Ask Huw.</p>';
   rememberPlace();
+}
+// Saving, backup and sign out live in one menu. A warning shows beside it only when saving or the backup fails.
+function hqWarn(text, title = "") {
+  const el = $("hqWarning");
+  el.hidden = !text;
+  el.textContent = text || "";
+  el.title = title;
 }
 // Remember the page (and the job open in the editor) so HQ reopens where you left off.
 function rememberPlace() {

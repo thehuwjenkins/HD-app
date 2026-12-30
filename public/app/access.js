@@ -1,11 +1,11 @@
 // People & access (owner only): team members and the areas they can use, and the Cloudflare sign-in list.
 const ACCESS_AREAS = [
-  ["overview", "Overview", "The dashboard of what's coming up."],
-  ["planner", "Events", "Plans, checklists, site maps, posters, safety documents, suppliers."],
-  ["jobs", "Jobs, pipeline & calendar", "Create and move jobs, kit lists, crew bookings, cross-hire."],
-  ["tasks", "Tasks & projects", "My Workday and Projects."],
+  ["overview", "Home", "The dashboard of what's coming up."],
+  ["planner", "Events (in Events & design)", "Plans, checklists, site maps, posters, safety documents, suppliers."],
+  ["jobs", "Jobs, calendar & Show Designer", "Jobs list and board, calendar, out & back, Show Designer and cross-hire."],
+  ["tasks", "Tasks & projects", "My Workday, and Projects (in Jobs)."],
   ["kit", "Kit & packages", "Inventory, packages and cross-hire."],
-  ["people", "Staff & contacts", "Staff, crew portal preview and client contacts."],
+  ["people", "Crew & clients", "Staff, crew portal preview and client contacts."],
   ["money", "Money", "Prices, totals, quotes, discounts and crew fees. Without this, money shows as —."],
 ];
 const ACCESS_PRESETS = [

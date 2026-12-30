@@ -112,3 +112,14 @@ test('a job shows only its own emails; others with the client are listed apart a
     assert.equal(env.DB.raw.prepare("SELECT COUNT(*) AS n FROM mail_log WHERE job_id='7'").get().n, 3);
   } finally { restore(); }
 });
+
+test('menu: every page is in one of the eight sections, and nowhere else', async () => {
+  const {readFileSync} = await import('node:fs');
+  const src = readFileSync(new URL('../public/app/core.js', import.meta.url), 'utf8');
+  const nav = Function(src.slice(src.indexOf('const navSections'), src.indexOf('const allPages')) + 'return navSections')();
+  const listed = nav.flatMap(([, items]) => items.map(([n]) => n));
+  const block = src.slice(src.indexOf('const pages = {'), src.indexOf('\nfunction render()'));
+  const pages = [...block.matchAll(/^  "?([^":\n]+?)"?: \(\) =>/gm)].map((m) => m[1]).filter((n) => n !== 'Sign-ups');
+  assert.equal(nav.length, 8);
+  assert.deepEqual([...listed].sort(), pages.sort());
+});

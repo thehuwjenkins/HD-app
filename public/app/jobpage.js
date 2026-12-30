@@ -72,7 +72,7 @@ function jobPage(j) {
   const tile = (l, v) => `<div><span class="muted">${l}</span><b>${v}</b></div>`;
   const invoiced = quotes.filter((q) => q.invoiceNo);
   const fact = (l, v) => (v ? `<div class="jp-fact"><span class="muted">${l}</span><div>${v}</div></div>` : "");
-  const back = jobFrom === "Projects" && project ? esc(project.name) : jobFrom === "Jobs" ? "All jobs" : esc(jobFrom);
+  const back = jobFrom === "Projects" && project ? esc(project.name) : esc(pageLabel(jobFrom));
   setTimeout(() => openJobId === j.id && $("jobEmail") && jobEmailStale(j.id) && loadJobEmail(j.id), 0);
   return `<div class="job-page" data-stage="${stageOf(j)}">
   <div class="toolbar jp-back"><button class="btn small ghost" onclick="closeJobPage()">← ${back}</button></div>

@@ -53,15 +53,18 @@
 <aside class="side"><div class="brand" id="brandMark">HD <span>EVENTS</span></div><div class="subtitle">BUSINESS HQ</div><nav id="nav" aria-label="Sections"></nav></aside>
 <main class="main">
 <div class="top">
-  <div><div class="eyebrow">Business control centre</div><h1 id="heading">Overview</h1><p id="description"></p></div>
+  <h1 id="heading">Home</h1>
   <div class="top-right">
-    <span class="chip" id="syncState" role="status">All changes saved</span>
-    <button class="chip" id="hqBackupStatus" onclick="hqSafetyOpen()" title="History, backups, export and import">Checking backups…</button>
-    <a class="chip" href="/cdn-cgi/access/logout">Sign out</a>
+    <button class="chip bad" id="hqWarning" role="alert" onclick="if(me.owner)hqSafetyOpen()" hidden></button>
+    <details class="actions-menu" id="hqMenu"><summary class="chip">Account ▾</summary><div class="menu" onclick="if(event.target.closest('button,a'))this.parentElement.open=false">
+      <p class="hint" id="syncState" role="status">All changes saved</p>
+      <button class="btn small secondary" id="hqBackupStatus" onclick="hqSafetyOpen()">Checking backups…</button>
+      <a class="btn small secondary" href="/cdn-cgi/access/logout">Sign out</a>
+    </div></details>
   </div>
 </div>
+<nav id="subnav" class="subnav" aria-label="Pages in this section"></nav>
 <div id="content"></div>
-<div class="footer">Records are saved to the shared cloud workspace with change history and daily backups.</div>
 </main></div>
 <input id="hqImportFile" type="file" accept=".json,application/json" hidden onchange="hqImport(this)">
 </body></html>

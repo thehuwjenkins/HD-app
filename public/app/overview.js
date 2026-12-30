@@ -50,11 +50,11 @@ function nextAction(f) {
   if (f.overdue.length)
     return [`Overdue: ${esc(f.overdue[0].title)}`, n(f.overdue.length, "1 task is past its due date.", "# tasks are past their due date."), "Open tasks", "goWorkday()"];
   if (f.shouldBeOut.length)
-    return [`Has ${esc(f.shouldBeOut[0].title)} gone out?`, "It started on " + fmtDay(jobDays(f.shouldBeOut[0])[0]) + " but is still marked Booked.", "Open pipeline", "go('Pipeline')"];
+    return [`Has ${esc(f.shouldBeOut[0].title)} gone out?`, "It started on " + fmtDay(jobDays(f.shouldBeOut[0])[0]) + " but is still marked Booked.", "Open board", "go('Pipeline')"];
   if (f.toInvoice.length)
-    return [n(f.toInvoice.length, "Invoice 1 returned job", "Invoice # returned jobs"), f.toInvoice.map((j) => esc(j.title)).slice(0, 3).join(", "), "Open pipeline", "go('Pipeline')"];
+    return [n(f.toInvoice.length, "Invoice 1 returned job", "Invoice # returned jobs"), f.toInvoice.map((j) => esc(j.title)).slice(0, 3).join(", "), "Open board", "go('Pipeline')"];
   if (f.quotes.length)
-    return [n(f.quotes.length, "Chase 1 outstanding quote", "Chase # outstanding quotes"), money(f.quotes.reduce((s, j) => s + jobValue(j), 0)) + " waiting on a decision.", "Open pipeline", "go('Pipeline')"];
+    return [n(f.quotes.length, "Chase 1 outstanding quote", "Chase # outstanding quotes"), money(f.quotes.reduce((s, j) => s + jobValue(j), 0)) + " waiting on a decision.", "Open board", "go('Pipeline')"];
   return canWrite("jobs") ? ["You're all caught up", "Nothing urgent. Add the next enquiry when it comes in.", "New job", "newJob()"] : ["You're all caught up", "Nothing urgent right now.", "Events", "go('Events')"];
 }
 

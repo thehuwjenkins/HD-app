@@ -1,4 +1,4 @@
-// Backup box (bottom right) and the History & backups panel.
+// Backup status and the Backups & history page (Settings).
 function hqExport() {
   const payload = { format: "hd-events-hq-backup", version: 1, createdAt: new Date().toISOString(), storageKey: "hde_hq_v1", data: db };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
@@ -45,7 +45,7 @@ async function hqImport(input) {
     return;
   }
   if (pending) return alert("Wait for the current save to finish, then try again.");
-  if (!confirm("This replaces all the shared workspace records with the backup.\n\nThe current records are kept in History & backups, so this can be undone. Continue?")) return;
+  if (!confirm("This replaces all the shared workspace records with the backup.\n\nThe current records are kept in Settings › Backups & history, so this can be undone. Continue?")) return;
   try {
     await hqApi("import", { state: d });
     alert("Backup imported. The page will now reload.");
@@ -69,14 +69,14 @@ async function hqBackupStatus() {
   const el = $("hqBackupStatus");
   try {
     const s = await hqApi("status");
-    el.className = "chip " + (s.healthy ? "good" : "bad");
+    hqWarn(s.healthy ? "" : "Backup needs attention", s.healthy ? "" : s.problem);
     const at = new Date(s.lastSuccess?.at || 0);
     const short = at.toDateString() === new Date().toDateString() ? at.toLocaleTimeString("en-GB", { timeStyle: "short" }) : at.toLocaleDateString("en-GB", { day: "numeric", month: "short" });
     el.textContent = s.healthy ? "✓ Backed up " + short : "Backup needs attention";
     el.title = s.healthy ? "History, backups, export and import" : s.problem + (s.lastSuccess ? " Last good backup " + hqWhen(s.lastSuccess.at) + "." : "");
     return s;
   } catch (e) {
-    el.className = "chip bad";
+    hqWarn("Backup status unknown", e.message);
     el.textContent = "Backup status unknown";
     el.title = e.message;
   }
@@ -109,17 +109,24 @@ async function hqOffsiteNow(btn) {
   catch (e) { alert("Copy failed: " + e.message); }
   hqSafetyOpen();
 }
-async function hqSafetyOpen() {
-  $("hqSafety")?.remove();
-  const root = document.createElement("div");
-  root.id = "hqSafety";
-  root.innerHTML = '<div class="panel"><p class="muted">Loading history…</p></div>';
-  document.body.appendChild(root);
+function hqSafetyOpen() {
+  go("Backups & history");
+}
+// The page keeps what it last showed while the latest is fetched.
+let hqSafetyHtml = "";
+function backupsPage() {
+  setTimeout(loadBackups, 0);
+  return `<div id="hqSafety">${hqSafetyHtml || '<div class="panel"><p class="muted">Loading history…</p></div>'}</div>`;
+}
+async function loadBackups() {
+  const show = (html) => {
+    hqSafetyHtml = html;
+    if ($("hqSafety")) $("hqSafety").innerHTML = html;
+  };
   try {
     const [s, audit, backups] = await Promise.all([hqBackupStatus(), hqApi("audit?limit=150"), hqApi("backups")]);
     const saves = audit.filter((a) => ["save", "restore"].includes(a.action) && a.summary?.saveId);
-    root.innerHTML = `<div class="panel"><div class="line"><h2 style="margin:0">History &amp; backups</h2><button class="btn secondary" onclick="hqSafetyClose()">Close</button></div>
-  <h2 style="margin-top:18px">Cloud backup</h2><p class="${s && s.healthy ? "" : "danger"}">${s ? esc(s.healthy ? "Healthy. Last backup " + hqWhen(s.lastSuccess.at) + ", " + hqSize(s.lastSuccess.bytes) + ", checked after writing." : s.problem) : "Status unavailable"}</p>
+    show(`<div class="panel"><h2>Cloud backup</h2><p class="${s && s.healthy ? "" : "danger"}">${s ? esc(s.healthy ? "Healthy. Last backup " + hqWhen(s.lastSuccess.at) + ", " + hqSize(s.lastSuccess.bytes) + ", checked after writing." : s.problem) : "Status unavailable"}</p>
   <h2 style="margin-top:18px">Off-site copy (Google Drive)</h2><p class="${s && s.offsite && s.offsite.ok ? "" : "danger"}">${hqOffsiteText(s && s.offsite)}</p>
   <div class="toolbar"><button class="btn" onclick="hqBackupNow(this)">Back up now</button><button class="btn secondary" onclick="hqOffsiteNow(this)">Copy to Google Drive now</button><button class="btn secondary" onclick="hqExport()">Export all data</button><button class="btn secondary" onclick="$('hqImportFile').click()">Import backup file</button></div>
   <h2 style="margin-top:22px">Recent changes</h2><p class="hint">Every save keeps the records as they were before it (90 days). <b>Undo from here</b> puts back every record changed by that save and any later save. The undo can itself be undone.</p>
@@ -128,13 +135,10 @@ async function hqSafetyOpen() {
   ${backups.length ? backups.slice(0, 60).map((b) => row(`<b>${esc(b.key)}</b><div class="muted">${hqSize(b.bytes)}</div>`, `<a class="btn small secondary" href="/api/safety/download?key=${encodeURIComponent(b.key)}">Download</a> <button class="btn small secondary" data-key="${esc(b.key)}" onclick="hqRestore(this.dataset.key)">Restore</button>`)).join("") : '<p class="muted">No cloud backups stored yet.</p>'}
   <h2 style="margin-top:22px">Activity log</h2>
   ${audit.length ? audit.map((a) => row(`<b>${esc(a.action)}</b> · ${esc(a.email)}<div class="muted">${hqWhen(a.at)}</div><pre>${esc(hqSummary(a.summary))}</pre>`, "")).join("") : '<p class="muted">No activity recorded yet.</p>'}
-  </div>`;
+  </div>`);
   } catch (e) {
-    root.innerHTML = `<div class="panel"><p class="danger">Could not load history: ${esc(e.message)}</p><button class="btn secondary" onclick="hqSafetyClose()">Close</button></div>`;
+    show(`<div class="panel"><p class="danger">Could not load history: ${esc(e.message)}</p><button class="btn secondary" onclick="loadBackups()">Try again</button></div>`);
   }
-}
-function hqSafetyClose() {
-  $("hqSafety")?.remove();
 }
 async function hqBackupNow(btn) {
   btn.disabled = true;
