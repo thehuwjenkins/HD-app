@@ -1,6 +1,6 @@
 # Digital lectern website
 
-Standalone shop site for digital lecterns. "HD Lecterns" is a working name; 15 options with logos are in `brand/`.
+Standalone shop site for digital lecterns. "HD Lecterns" is a working name; 30 options with logos are in `brand/`.
 
 - `site.config.mjs`: name, domain, contact details, prices, live switch
 - `options.mjs`: order options and prices (feeds the form, price page and totals)
