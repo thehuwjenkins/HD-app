@@ -19,7 +19,7 @@ const FILES = {${rows.map(r => `${JSON.stringify(r.path)}: [f${r.i}, ${JSON.stri
 const SAFE = {'x-content-type-options': 'nosniff', 'referrer-policy': 'strict-origin-when-cross-origin', 'x-frame-options': 'DENY'};
 export default {fetch(req) {
   const url = new URL(req.url), p = url.pathname;
-  if (url.hostname === 'digitallecterns.com') return new Response(null, {status: 301, headers: {location: 'https://www.digitallecterns.com' + p + url.search, ...SAFE}});
+  if (url.hostname === 'hd-digital.co.uk') return new Response(null, {status: 301, headers: {location: 'https://www.hd-digital.co.uk' + p + url.search, ...SAFE}});
   if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', {status: 405, headers: {allow: 'GET, HEAD', ...SAFE}});
   const move = to => new Response(null, {status: 301, headers: {location: to + url.search, ...SAFE}});
   if (p === '/index.html') return move('/');

@@ -23,7 +23,7 @@ ACCESS_POLICY_ID = "c0156aa8-ab04-4eee-b511-7c05ce13a6de"
 # Google Drive: event folders. Also needs the secret GOOGLE_CLIENT_SECRET (Google Cloud > Clients).
 GOOGLE_CLIENT_ID = "624002218499-vb71lkh2nqn477v2lkmu6594tos47fa2.apps.googleusercontent.com"
 # Our other websites whose order and enquiry forms may post to /q/enquiry (comma-separated, exact addresses).
-SHOP_ORIGINS = "https://hd-digital-builds.huw-ae7.workers.dev, https://www.digitallecterns.com, https://digitallecterns.com"
+SHOP_ORIGINS = "https://hd-digital-builds.huw-ae7.workers.dev, https://www.hd-digital.co.uk, https://hd-digital.co.uk"
 
 [[d1_databases]]
 binding = "DB"
