@@ -18,8 +18,8 @@ One page per search topic, titles and descriptions, canonical links, sitemap, ro
 Set `name` and `domain` in `site.config.mjs`, copy `brand/<name>-dark.svg` over `src/assets/logo-dark.svg`, and redraw `favicon.svg` and `apple-touch-icon.png` (they carry the boxed HD screen). The photos carry no brand name.
 
 ## Going live
-1. Register digitallecterns.co.uk (the main address) and add it to Cloudflare. Redirect any other domains, such as hd-digital.co.uk, to it. Pick www or non-www and redirect the other to it.
-2. Add the final address (www and non-www) to `SHOP_ORIGINS` in HQ's `wrangler.toml` and deploy HQ. The workers.dev address is already there.
+1. Main address: www.digitallecterns.com (registered at Squarespace). Turn off DNSSEC there, add the domain to Cloudflare, switch nameservers, then attach both the bare and www addresses to the `hd-digital-builds` Worker. Forward from Squarespace (301): customlecterns.co.uk, customslecterns.com, digitallectern.co.uk and hd-digital.co.uk to the home page, digitallecternhire.co.uk to `/digital-lectern-hire`.
+2. `SHOP_ORIGINS` in HQ's `wrangler.toml` already lists the workers.dev and digitallecterns.com addresses.
 3. In `site.config.mjs` set `legal` (a sole trader using a business name must show their own name and address) and `live: true`.
 4. `node build.mjs && node worker.mjs && npx wrangler deploy`, attach the domain, and send one test order.
 5. Google Search Console and Bing Webmaster Tools: verify and submit `/sitemap.xml`.

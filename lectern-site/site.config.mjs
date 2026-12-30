@@ -1,7 +1,7 @@
 // Everything that changes when the name is chosen or the site goes live. Then run: node build.mjs
 export default {
   name: 'HD Digital Builds',
-  domain: 'https://www.digitallecterns.co.uk',  // free on 30 December 2026, not registered yet
+  domain: 'https://www.digitallecterns.com',    // main address; the bare domain redirects to www
   live: false,                                  // false: search engines are told to stay away
   orders: 'https://hq.hd-events.co.uk/q/enquiry',                                   // HQ takes orders and enquiries; this site's address must be in HQ's SHOP_ORIGINS. Empty: forms offer an email instead
   analytics: '',                                // Google Analytics ID (G-...). Empty: no analytics and no cookie banner
