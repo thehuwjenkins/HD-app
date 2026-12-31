@@ -2,7 +2,7 @@
 // token is the key, and the page shows just that one job's quote. The client can accept it online.
 // After acceptance the same link shows the invoice with payment details.
 import {loadState, applyChanges, Conflict, Invalid} from './store.js';
-import {quoteSummary, quoteItemLines, quoteRef, bankText, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus} from '../public/app/stock.js';
+import {quoteSummary, quoteItemLines, quoteRef, bankText, nextInvoiceNo, shortages, bounds, jobTerms, paymentStatus, invoiceFooter} from '../public/app/stock.js';
 import {stripeReady, cardCharge, createCheckout, rememberSession, confirmSessions} from './payments.js';
 import {escapeText as e} from './pages.js';
 import {sameSite} from './crew.js';
@@ -39,6 +39,7 @@ function shell(title, inner) {
 .title{font-size:26px;font-weight:700;margin:22px 0 12px}.grid{display:grid;grid-template-columns:1fr 1fr;gap:14px 28px}.grid h3{margin:0 0 4px;font-size:14px;color:#374151}
 .pkg-head td{background:#eef6f7;border-top:2px solid #0e7490}.pkg-line td:first-child{padding-left:22px}.pkg-save td{background:#f0fdf4;color:#067647;font-weight:600;font-size:.92em}table{width:100%;border-collapse:collapse;margin-top:16px}th,td{border:1px solid #c5ccd6;padding:8px 10px;text-align:left}th{background:#eef1f6;font-size:12px;text-transform:uppercase}.num{text-align:right}.cat td{background:#f6f8fb;font-weight:700}.muted{color:#6b7280;font-weight:400}
 .totals{width:60%;margin-left:auto}.totals td{border:0;border-bottom:1px solid #e5e7eb}.grand td{font-size:18px;font-weight:700;border-top:2px solid #111827}
+.late{margin:20px 0 0;font-weight:700;text-align:center}
 .note{margin-top:16px;padding:12px 14px;border:1px solid #c5ccd6;border-radius:10px;white-space:pre-wrap}
 .accept{margin-top:22px;padding:18px;border-radius:14px;background:linear-gradient(120deg,#e6fbfb,#f1eaff);border:1px solid #cfc2f7}
 .accept label{display:block;margin:8px 0}.accept input[type=text]{font:inherit;width:100%;padding:12px;border:1px solid #b4bfce;border-radius:10px}
@@ -88,6 +89,7 @@ function render(state, job, msg = '') {
   const validUntil = job.quoteSentAt ? day(addDays(job.quoteSentAt, QUOTE_DAYS)) : '';
   const owed = isInvoice ? paymentStatus(job, {vatRegistered: !!co.vatNumber, company: co}) : null;
   const due = owed ? (owed.dueNow && !owed.fully ? 'now' : day(owed.dueDate)) : '';
+  const lateLine = isInvoice ? invoiceFooter(job, co, {paid: owed.fully}) : '';
   let after = '';
   const terms = jobTerms(job, co, c);
   const signed = job.termsAgreed ? `<p class="signed">${e(job.termsAgreed.title)} agreed electronically by <b>${e(job.termsAgreed.name)}</b> on ${e(stamp(job.termsAgreed.at))}. <a href="/q/${job.quoteToken}/terms">View or print the signed terms</a></p>` : '';
@@ -130,6 +132,7 @@ Please use ${e(job.invoiceNo)} as the payment reference.${co.paymentTerms ? '\n'
     ${!isInvoice && job.clientNote ? `<div class="note">${e(job.clientNote)}</div>` : ''}
     ${isInvoice ? '' : `<div class="note">${co.vatNumber ? 'Prices include VAT at 20% where shown. ' : NOT_VAT_NOTE + ' '}This quotation is valid for ${QUOTE_DAYS} days. Equipment is reserved once the booking is confirmed.${co.paymentTerms ? '\n\nPayment terms: ' + e(co.paymentTerms) : ''}</div>`}
     ${after}
+    ${lateLine ? `<p class="late">${e(lateLine)}</p>` : ''}
     <div class="actions"><button class="plain" type="button" onclick="print()">Print / save as PDF</button></div>`);
 }
 

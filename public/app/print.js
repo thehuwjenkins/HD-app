@@ -21,6 +21,7 @@ td.num,th.num{text-align:right}td.box{width:44px;text-align:center}.box i{displa
 .totals{margin-left:auto;width:55%;margin-top:10px}.totals td{border:0;border-bottom:1px solid #e5e7eb}.totals tr.grand td{font-size:15px;font-weight:700;border-top:2px solid #111827}
 .note{margin-top:14px;padding:10px 12px;border:1px solid #c5ccd6;border-radius:6px;white-space:pre-wrap}
 .sign{display:grid;grid-template-columns:repeat(3,1fr);gap:18px;margin-top:26px}.sign div{border-top:1px solid #111827;padding-top:4px;font-size:11px;color:#374151}
+.late{margin:16px 0 0;font-weight:700;text-align:center;break-inside:avoid}
 .foot{margin-top:22px;padding-top:8px;border-top:1px solid #e5e7eb;font-size:10px;color:#6b7280}
 svg{max-width:100%;height:auto;display:block;margin:6px 0}.swatch{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:5px}.swatch.num{width:auto;min-width:16px;height:16px;padding:0 3px;color:#fff;font-size:10px;font-weight:700;text-align:center;line-height:16px;vertical-align:-3px}.load-legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:11px;margin:6px 0}.load-legend>span{white-space:nowrap}.hint{color:#6b7280;font-size:11px}
 .stage-h{break-after:avoid}tr.acc td{font-size:11px;background:#fbfbfd}tr.acc td:nth-child(4){padding-left:18px}.lead-title{font:700 24px/1.2 Arial,sans-serif;margin:16px 0 14px}
@@ -200,11 +201,11 @@ function printInvoice(id) {
   }
   const info = db.company || {},
     t = jobTotals(j);
-  const ps = payStatus(j);
+  const ps = payStatus(j), lateLine = invoiceFooter(j, info, { paid: ps.fully });
   const body = `<div class="grid"><div><h3>Bill to</h3>${billTo(j)}</div><div><h3>Invoice details</h3><b>Invoice no.</b> ${esc(j.invoiceNo)}<br><b>Invoice date</b> ${esc(pDate(j.invoiceDate))}<br><b>Payment due</b> ${ps.dueNow && !ps.fully ? "Now" : esc(pDate(ps.dueDate))}${ps.depositOwed > 0 ? `<br><b>Deposit</b> ${money(ps.depositOwed)} due now` : ""}<br><b>Event dates</b> ${esc(fmtRange(j))}${j.venue ? `<br><b>Venue</b> ${esc(j.venue)}` : ""}</div></div>
     <h2>Services</h2>${billingTable(j)}
     <h2>How to pay</h2><div class="note">${bankText(info) ? `<b>Pay by bank transfer</b>\n${esc(bankText(info))}` : '<span class="warn">Add your bank details under Branding before sending this invoice.</span>'}
-Please use ${esc(j.invoiceNo)} as the payment reference.${info.paymentTerms ? "\n" + esc(info.paymentTerms) : ""}${info.vatNumber ? "" : "\nNot VAT registered: no VAT has been charged."}</div>`;
+Please use ${esc(j.invoiceNo)} as the payment reference.${info.paymentTerms ? "\n" + esc(info.paymentTerms) : ""}${info.vatNumber ? "" : "\nNot VAT registered: no VAT has been charged."}</div>${lateLine ? `<p class="late">${esc(lateLine)}</p>` : ""}`;
   return printDocument("Invoice", j.invoiceNo, body, { lead: j.title });
 }
 

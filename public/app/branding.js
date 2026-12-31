@@ -36,10 +36,11 @@ function branding() {
       ["vatNumber", "VAT number (leave blank if not VAT registered)"],
       ["paymentDays", "Invoice payment terms in days (e.g. 30)"],
       ["paymentTerms", "Payment terms wording for quotes and invoices"],
+      ["invoiceFooter", "Late payment line at the foot of invoices (leave blank for the standard line, or type - for none)", lateFooterText(db.company || {})],
     ]
       .map(
-        ([key, label]) =>
-          `<label><span class="muted">${label}</span><input class="field" name="${key}" value="${esc((db.company || {})[key] || (key === "name" ? "HD Events" : ""))}"></label>`,
+        ([key, label, ph]) =>
+          `<label><span class="muted">${label}</span><input class="field" name="${key}" ${ph ? `placeholder="${esc(ph)}"` : ""} value="${esc((db.company || {})[key] || (key === "name" ? "HD Events" : ""))}"></label>`,
       )
       .join(
         "",

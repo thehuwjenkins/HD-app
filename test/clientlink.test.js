@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {generateKeyPairSync, createSign} from 'node:crypto';
 import {makeD1, makeR2, sampleState, seedLegacy, assets} from './fakes.js';
 import {loadState} from '../src/store.js';
-import {quoteSummary, nextInvoiceNo, shortages} from '../public/app/stock.js';
+import {quoteSummary, nextInvoiceNo, shortages, invoiceFooter} from '../public/app/stock.js';
 import worker from '../src/worker.js';
 
 const {publicKey, privateKey} = generateKeyPairSync('rsa', {modulusLength: 2048});
@@ -134,4 +134,21 @@ test('the note to the client shows on the quote, safely; internal notes never do
   const html = await (await get(env, '/q/' + TOK)).text();
   assert.match(html, /Need &lt;crew&gt; too\?\nJust let us know\./);
   assert.doesNotMatch(html, /INTERNAL ONLY/);
+});
+
+test('new invoices carry the late payment line; quotes, paid invoices and ones already sent do not', async () => {
+  const LINE = 'Late payments past the 30-day payment term will incur a 2% increase per week.';
+  assert.equal(invoiceFooter({}, {}), LINE);
+  assert.match(invoiceFooter({}, {paymentDays: '14'}), /the 14-day payment term/);
+  assert.equal(invoiceFooter({}, {invoiceFooter: ' My own line. '}), 'My own line.');
+  assert.equal(invoiceFooter({}, {invoiceFooter: '-'}), '');
+  assert.equal(invoiceFooter({}, {}, {paid: true}), '');
+  assert.equal(invoiceFooter({invoiceSentAt: '2026-12-22T15:26:32Z'}, {}), '');
+  assert.equal(invoiceFooter({invoiceSentAt: '2026-12-31T15:26:32Z'}, {}), LINE);
+  const page = async (job) => (await (await get(await setup(job), '/q/' + TOK)).text());
+  const inv = {stage: 'booked', booking: 'Reserved', acceptedAt: '2027-01-04T10:00:00Z', invoiceNo: 'HD-1009', invoiceDate: '2027-01-04'};
+  assert.ok(!(await page({})).includes('2% increase'), 'not on a quote');
+  assert.ok((await page(inv)).includes(LINE));
+  assert.ok(!(await page({...inv, invoiceSentAt: '2026-12-22T15:26:32Z'})).includes('2% increase'));
+  assert.ok(!(await page({...inv, paidAt: '2027-01-05T10:00:00Z'})).includes('2% increase'));
 });

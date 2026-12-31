@@ -697,6 +697,15 @@ export function cardFee(amount,company={},client={}){
 // balance is due a number of days before the event (company.balanceDays, default 7).
 // Jobs marked paid before payments were recorded (paidAt, no payments) count as paid in full.
 export const PAYMENT_STATUSES=['Payment due','Deposit due','Part paid','Paid','Overpaid','No charge'];
+// The late payment line at the foot of an invoice: the owner's wording, or the standard one if they've not written any.
+// A single "-" turns it off. Invoices sent before it was introduced don't gain it, and paid ones don't need it.
+export const LATE_FOOTER_FROM='2026-12-31';
+export const lateFooterText=(company={})=>`Late payments past the ${Number(company.paymentDays)||30}-day payment term will incur a 2% increase per week.`;
+export function invoiceFooter(job,company={},{paid=false}={}){
+  const own=String(company.invoiceFooter||'').trim();
+  if(paid||own==='-'||(job.invoiceSentAt&&job.invoiceSentAt.slice(0,10)<LATE_FOOTER_FROM))return '';
+  return own||lateFooterText(company);
+}
 // A late booking (made on or after the day the balance would be due) has no deposit: it's all due now.
 // nextDue says what to pay next and by when: {kind:'full'|'deposit'|'balance', amount, date}, or null.
 export function paymentStatus(job,{vatRegistered=false,company={},today=new Date().toISOString().slice(0,10)}={}){
@@ -783,4 +792,4 @@ export function bankText(co={}){
   ].filter(Boolean);
   return lines.length?lines.join('\n'):String(co.bankDetails||'').trim();
 }
-if (typeof window !== 'undefined') Object.assign(window, {TRANSFER_STATUSES, hasWarehouses, jobWarehouse, stockAt, freeAt, crewNeeds, canDoRole, PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
+if (typeof window !== 'undefined') Object.assign(window, {invoiceFooter, lateFooterText, TRANSFER_STATUSES, hasWarehouses, jobWarehouse, stockAt, freeAt, crewNeeds, canDoRole, PHASES, MAIN_PHASES, jobPhases, movePhases, phasesOn, datesWithPhases, crewTimes, phaseWhen, crewTimesText, pickLines, numbersUsed, termsGaps, bankText, bounds, shortages, validate, STAGES, STAGE_LABELS, STAGE_BOOKING, stageOf, fingerprint, PLAN_STATUSES, DOC_KINDS, freeFor, outNow, pickItems, movementTotals, outstandingQty, setAside, allocated, allocatedTo, lineAmount, quoteSummary, quoteItemLines, CROSS_HIRE_STATUSES, jobCrossHires, hiredIn, nextQuoteNo, quoteRef, QUOTE_STYLES, nextInvoiceNo, packagePricing, cardFee, paymentStatus, PAYMENT_STATUSES, withPayments, TERMS_KINDS, jobTerms, QUOTE_SECTIONS, inventoryTotals, loadCheck, parseTable, importRows, loadItems, packVehicle, weightBand, planLoad, GENERATOR_SIZES, powerEstimate, SUPPLIER_TYPES, supplierGaps});
