@@ -1,28 +1,31 @@
-// Website enquiry form (www.hd-events.co.uk/contact). POST /q/enquiry is public, CORS for the website only.
+// Website enquiry form (www.hd-events.co.uk/contact). POST /q/enquiry is public, CORS for our own websites only.
 // Each enquiry becomes a client (matched by email) and an Enquiry-stage job in HQ, and the owner gets an email.
 import {loadState, applyChanges, Conflict} from './store.js';
 import {nextQuoteNo} from '../public/app/stock.js';
 import {notifyOwner} from './gmail.js';
 
 const ORIGINS = ['https://www.hd-events.co.uk', 'https://hd-events.co.uk'];
+// SHOP_ORIGINS: other sites of ours that may send orders here (lectern-site/), comma-separated.
+const allowed = (env, o) => !!o && (ORIGINS.includes(o) || String(env.SHOP_ORIGINS || '').split(',').map((x) => x.trim()).includes(o));
 const EMAIL = /^[^\s@<>]{1,64}@[^\s@<>]{1,190}\.[a-z]{2,24}$/i;
-export const ENQUIRY_TYPES = ['Corporate / conference', 'Awards or gala dinner', 'Live music / entertainment', 'Festival / outdoor', 'Dry hire', 'Digital lectern', 'AV delivery', 'AV installation', 'PA repair', 'Other'];
+export const ENQUIRY_TYPES = ['Corporate / conference', 'Awards or gala dinner', 'Live music / entertainment', 'Festival / outdoor', 'Dry hire', 'Digital lectern', 'Custom digital build', 'AV delivery', 'AV installation', 'PA repair', 'Other'];
 
 // Last ten digits, so 07700 900123 and +44 7700 900123 match.
 const phoneKey = (v) => { const d = String(v ?? '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : ''; };
 
-const cors = (req) => {
+const cors = (req, env) => {
   const o = req.headers.get('origin');
-  return ORIGINS.includes(o) ? {'access-control-allow-origin': o, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', vary: 'origin'} : {};
+  return allowed(env, o) ? {'access-control-allow-origin': o, 'access-control-allow-methods': 'POST', 'access-control-allow-headers': 'content-type', vary: 'origin'} : {};
 };
-const out = (req, body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store', ...cors(req)}});
+const reply = (req, env, body, status = 200) => new Response(JSON.stringify(body), {status, headers: {'content-type': 'application/json', 'cache-control': 'no-store', ...cors(req, env)}});
 const str = (v, max) => String(v ?? '').replace(/[\u0000-\u0009\u000b-\u001f]/g, ' ').trim().slice(0, max);
 const line = (v, max) => str(v, max).replace(/\s+/g, ' ');
 
 export async function handleEnquiry(req, env) {
-  if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(req)});
+  const out = (r, body, status) => reply(r, env, body, status);
+  if (req.method === 'OPTIONS') return new Response(null, {status: 204, headers: cors(req, env)});
   if (req.method !== 'POST') return out(req, {error: 'Not found'}, 404);
-  if (!ORIGINS.includes(req.headers.get('origin'))) return out(req, {error: 'Forbidden'}, 403);
+  if (!allowed(env, req.headers.get('origin'))) return out(req, {error: 'Forbidden'}, 403);
   if (Number(req.headers.get('content-length')) > 12000) return out(req, {error: 'Too much data'}, 413);
   if (env.SIGNUP_LIMIT) {
     const {success} = await env.SIGNUP_LIMIT.limit({key: 'enq:' + (req.headers.get('cf-connecting-ip') || 'unknown')});
