@@ -201,7 +201,7 @@ function printInvoice(id) {
   }
   const info = db.company || {},
     t = jobTotals(j);
-  const ps = payStatus(j), lateLine = invoiceFooter(j, info, { paid: ps.fully });
+  const ps = payStatus(j), lateLine = invoiceFooter(info, { paid: ps.fully });
   const body = `<div class="grid"><div><h3>Bill to</h3>${billTo(j)}</div><div><h3>Invoice details</h3><b>Invoice no.</b> ${esc(j.invoiceNo)}<br><b>Invoice date</b> ${esc(pDate(j.invoiceDate))}<br><b>Payment due</b> ${ps.dueNow && !ps.fully ? "Now" : esc(pDate(ps.dueDate))}${ps.depositOwed > 0 ? `<br><b>Deposit</b> ${money(ps.depositOwed)} due now` : ""}<br><b>Event dates</b> ${esc(fmtRange(j))}${j.venue ? `<br><b>Venue</b> ${esc(j.venue)}` : ""}</div></div>
     <h2>Services</h2>${billingTable(j)}
     <h2>How to pay</h2><div class="note">${bankText(info) ? `<b>Pay by bank transfer</b>\n${esc(bankText(info))}` : '<span class="warn">Add your bank details under Branding before sending this invoice.</span>'}

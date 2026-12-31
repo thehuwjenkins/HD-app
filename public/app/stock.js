@@ -698,12 +698,11 @@ export function cardFee(amount,company={},client={}){
 // Jobs marked paid before payments were recorded (paidAt, no payments) count as paid in full.
 export const PAYMENT_STATUSES=['Payment due','Deposit due','Part paid','Paid','Overpaid','No charge'];
 // The late payment line at the foot of an invoice: the owner's wording, or the standard one if they've not written any.
-// A single "-" turns it off. Invoices sent before it was introduced don't gain it, and paid ones don't need it.
-export const LATE_FOOTER_FROM='2026-12-31';
+// A single "-" turns it off. Every unpaid invoice shows it, including ones sent before it was introduced (Huw's choice).
 export const lateFooterText=(company={})=>`Late payments past the ${Number(company.paymentDays)||30}-day payment term will incur a 2% increase per week.`;
-export function invoiceFooter(job,company={},{paid=false}={}){
+export function invoiceFooter(company={},{paid=false}={}){
   const own=String(company.invoiceFooter||'').trim();
-  if(paid||own==='-'||(job.invoiceSentAt&&job.invoiceSentAt.slice(0,10)<LATE_FOOTER_FROM))return '';
+  if(paid||own==='-')return '';
   return own||lateFooterText(company);
 }
 // A late booking (made on or after the day the balance would be due) has no deposit: it's all due now.

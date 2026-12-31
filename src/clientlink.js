@@ -89,7 +89,7 @@ function render(state, job, msg = '') {
   const validUntil = job.quoteSentAt ? day(addDays(job.quoteSentAt, QUOTE_DAYS)) : '';
   const owed = isInvoice ? paymentStatus(job, {vatRegistered: !!co.vatNumber, company: co}) : null;
   const due = owed ? (owed.dueNow && !owed.fully ? 'now' : day(owed.dueDate)) : '';
-  const lateLine = isInvoice ? invoiceFooter(job, co, {paid: owed.fully}) : '';
+  const lateLine = isInvoice ? invoiceFooter(co, {paid: owed.fully}) : '';
   let after = '';
   const terms = jobTerms(job, co, c);
   const signed = job.termsAgreed ? `<p class="signed">${e(job.termsAgreed.title)} agreed electronically by <b>${e(job.termsAgreed.name)}</b> on ${e(stamp(job.termsAgreed.at))}. <a href="/q/${job.quoteToken}/terms">View or print the signed terms</a></p>` : '';

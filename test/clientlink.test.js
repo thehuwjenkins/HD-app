@@ -136,19 +136,17 @@ test('the note to the client shows on the quote, safely; internal notes never do
   assert.doesNotMatch(html, /INTERNAL ONLY/);
 });
 
-test('new invoices carry the late payment line; quotes, paid invoices and ones already sent do not', async () => {
+test('unpaid invoices carry the late payment line, sent or not; quotes and paid invoices do not', async () => {
   const LINE = 'Late payments past the 30-day payment term will incur a 2% increase per week.';
-  assert.equal(invoiceFooter({}, {}), LINE);
-  assert.match(invoiceFooter({}, {paymentDays: '14'}), /the 14-day payment term/);
-  assert.equal(invoiceFooter({}, {invoiceFooter: ' My own line. '}), 'My own line.');
-  assert.equal(invoiceFooter({}, {invoiceFooter: '-'}), '');
-  assert.equal(invoiceFooter({}, {}, {paid: true}), '');
-  assert.equal(invoiceFooter({invoiceSentAt: '2026-12-22T15:26:32Z'}, {}), '');
-  assert.equal(invoiceFooter({invoiceSentAt: '2026-12-31T15:26:32Z'}, {}), LINE);
+  assert.equal(invoiceFooter({}), LINE);
+  assert.match(invoiceFooter({paymentDays: '14'}), /the 14-day payment term/);
+  assert.equal(invoiceFooter({invoiceFooter: ' My own line. '}), 'My own line.');
+  assert.equal(invoiceFooter({invoiceFooter: '-'}), '');
+  assert.equal(invoiceFooter({}, {paid: true}), '');
   const page = async (job) => (await (await get(await setup(job), '/q/' + TOK)).text());
   const inv = {stage: 'booked', booking: 'Reserved', acceptedAt: '2027-01-04T10:00:00Z', invoiceNo: 'HD-1009', invoiceDate: '2027-01-04'};
   assert.ok(!(await page({})).includes('2% increase'), 'not on a quote');
   assert.ok((await page(inv)).includes(LINE));
-  assert.ok(!(await page({...inv, invoiceSentAt: '2026-12-22T15:26:32Z'})).includes('2% increase'));
+  assert.ok((await page({...inv, invoiceSentAt: '2026-12-22T15:26:32Z'})).includes(LINE), 'already sent');
   assert.ok(!(await page({...inv, paidAt: '2027-01-05T10:00:00Z'})).includes('2% increase'));
 });
